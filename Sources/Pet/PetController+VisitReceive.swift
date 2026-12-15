@@ -61,7 +61,7 @@ extension PetController {
                 gu.exitFromX = gu.x
                 let head = pt(gu.x, gu.ground + kFootPad + svgHeight(charFX(gu.s.charOverride ?? .fallback).top) + 8)
                 if let gift = gu.gift { showGift(gift, from: gu.from, at: head, screen: gu.screen) }
-                if !gu.text.isEmpty { showNote(gu.text, from: gu.from, at: head, screen: gu.screen) }
+                if !gu.text.isEmpty && gu.act != .laser { showNote(gu.text, from: gu.from, at: head, screen: gu.screen) }   // lazer sözü ekrana yazar
             }
             runGuestAct(gu, at: t - gu.enterT, dt: dt, now: now, hostHead: hostHead)
             gu.exitFromX = gu.x
@@ -69,7 +69,7 @@ extension PetController {
             // koşarak geri gider
             if gu.once(2) {
                 gs.gesture = nil; gs.waving = false; gs.music = 0; gs.rage = 0; gs.hug = 0; gs.hugPartner = nil; gs.tilt = 0
-                gs.act = nil; gs.highFivePalmY = nil; gs.chibiTapTarget = nil; gs.embrace = 0; gs.tantrumTime = nil; gs.stretching = false; gs.squint = 0; gu.prop = nil
+                gs.act = nil; gs.highFivePalmY = nil; gs.chibiTapTarget = nil; gs.embrace = 0; gs.tantrumTime = nil; gs.stretching = false; gs.squint = 0; gu.prop = nil; gu.beam = nil
                 state.hug = 0; state.hugPartner = nil
             }
             gs.anger = max(0, gs.anger - dt)
@@ -93,7 +93,7 @@ extension PetController {
         let showText = waiting || (t >= gu.enterT - 0.4 && t < gu.enterT + gu.actT + 0.4)
         let words = gs.chibiTapTarget == nil ? "" : "ばか、ばか、ばか！"                 // mesaj balonda değil, yapışkan notta (showNote)
         state.guest = GuestDraw(s: gs, name: gu.from, text: waiting ? "Evde yok… bekliyorum ⏳" : words, showText: showText, prop: gu.prop,
-                                spectators: gs.tantrumTime == nil ? [] : gu.spectators)
+                                spectators: gs.tantrumTime == nil ? [] : gu.spectators, beam: gu.beam)
         _ = k
     }
 

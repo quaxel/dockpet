@@ -523,6 +523,7 @@ struct VisitView: View {
         }
         .buttonStyle(PressStyle())
         .disabled(off)
+        .help(a == .laser ? "Mesajını karşı ekrana lazerle yazar (en çok \(kLaserMaxLetters) harf; boşsa \(kLaserDefault))" : "")
     }
 
     /// Son gelenler ve engellenenler: ayrı, açılıp kapanan listeler (varsayılan kapalı); satıra tıklamak engeller / engeli kaldırır

@@ -239,7 +239,7 @@ func runAudit(_ kinds: [CharKind]) -> Bool {
 
     Elle kontrol (ölçülmez; önizlemelere bak): önden çizim ve kol/kulak simetrisi; siyah kontur yok, çizgi ≥ 8, ifade şekli ≥ 40;
     kafa/yüz boyun ≥ %45'i; ışıltı doygun, açık parçaların koyu kenarı, yüz koyu zeminde, yer gölgesi yumuşak; ağız 0,4 / 1 / 1,3;
-    7. bölümdeki her alana tepki; öfke; 13 ortak ziyaret hareketi (HandPal, el hareketi açısı, punchReach); hugRest'in omuzda olması;
+    7. bölümdeki her alana tepki; öfke; 14 ortak ziyaret hareketi (HandPal, el hareketi açısı, punchReach); hugRest'in omuzda olması;
     iki özel ziyaret hareketi; 10. bölümdeki kayıt noktaları; 11. bölümdeki önizlemeler.
     """)
     return allOK

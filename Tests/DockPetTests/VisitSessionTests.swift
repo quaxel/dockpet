@@ -355,6 +355,34 @@ final class VisitSessionTests: XCTestCase {
         XCTAssertEqual(net.sent.count, cases.count)
     }
 
+    func testLaserWritesAtMostTwentyLettersAndOldVersionsGetBoo() throws {
+        visits.peersChanged([ali])
+        visits.model.text = String(repeating: "ha", count: 11)
+        visits.send(.laser)
+        XCTAssertTrue(net.sent.isEmpty, "22 harf lazere sığmaz: yola çıkmaz")
+        XCTAssertTrue(visits.model.status?.bad == true)
+        XCTAssertTrue(visits.model.status?.text.contains("20") == true)
+        XCTAssertTrue(host.cues.isEmpty)
+        visits.model.text = "Toplantı başladı ağa"
+        visits.send(.laser)
+        let s = try XCTUnwrap(net.sent.last)
+        XCTAssertEqual(s.msg.move, "laserText")
+        XCTAssertEqual(s.msg.act, "boo", "eski sürümler böö yapar, söz yapışkan not olur")
+        XCTAssertEqual(s.msg.text, "Toplantı başladı ağa")
+    }
+
+    func testLaserGuestStaysAsLongAsItWrites() throws {
+        XCTAssertEqual(receive(visit("boo", move: "laserText", char: "fox")).t, "ack")
+        var g = try XCTUnwrap(visits.guest)
+        XCTAssertEqual(g.act, .laser)
+        XCTAssertEqual(g.actT, laserActTime(kLaserDefault), accuracy: 1e-9, "söz yoksa Hahaha yazar")
+        guestLeaves()
+        t += 10
+        XCTAssertEqual(receive(visit("boo", move: "laserText", text: String(repeating: "a", count: 50))).t, "ack")
+        g = try XCTUnwrap(visits.guest)
+        XCTAssertEqual(g.actT, laserActTime(String(repeating: "a", count: kLaserMaxLetters)), accuracy: 1e-9, "ağdan gelen uzun söz kesilir")
+    }
+
     func testGiftsTravelWithTheVisit() throws {
         visits.peersChanged([ali])
         visits.model.image = VisitImage(data: Data([1, 2, 3]), ext: "png", name: "kedi", px: CGSize(width: 1, height: 1))

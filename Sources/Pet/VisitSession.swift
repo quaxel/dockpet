@@ -97,6 +97,8 @@ final class VisitSession {
     var giftDrag: (mouse: NSPoint, origin: NSPoint)?
     /// Misafirlerin bıraktığı yapışkan notlar (✕ ile kapanana kadar ekranda; en eskisi `kMaxNotes`'ta kalkar)
     var notePanels: [NSPanel] = []
+    /// Misafirlerin lazerle yazdığı yazılar (tıklanınca silinir; en eskisi `kMaxLaserMarks`'ta kalkar)
+    var laserPanels: [NSPanel] = []
 
     init(net: VisitLink = VisitNet(), defaults: UserDefaults = .standard, clock: @escaping () -> CFTimeInterval = CACurrentMediaTime) {
         self.net = net
@@ -116,6 +118,7 @@ final class VisitSession {
     func send(_ act: VisitAction) {
         guard let h = host, outgoing == nil, !model.sending else { return }
         if h.hasBomb && act != .bomb { model.status = ("Önce bombadan kurtul: Bombayı birine at 💣", true); return }
+        if act == .laser, let why = laserProblem(model.text) { model.status = (why, true); return }
         guard let pid = model.selected, let peer = model.peers.first(where: { $0.id == pid }) else {
             model.status = ("Önce kime gideceğini seç", true); return
         }

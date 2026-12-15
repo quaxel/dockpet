@@ -17,7 +17,7 @@ final class CompatibilityTests: XCTestCase {
 
     /// Ziyaret mesajında `act`/`move` olarak gider
     func testVisitActionRawValues() {
-        XCTAssertEqual(Set(VisitAction.allCases.map(\.rawValue)), ["bakaBaka", "bearHug", "bite", "bomb", "boo", "caneSwing", "coconutThrow", "dance", "eggBarrage", "eggToss", "fanCool", "finger", "fist", "flies", "flyKick", "foam", "fosterKick", "freeze", "giantHeart", "gift", "heart", "highFive", "hornBump", "hug", "jackBow", "jackSwordSlash", "jelly", "johnnyCombHost", "johnnyFlirt", "lasso", "magnifyInspect", "nah", "panterHat", "patrickBellyBump", "patrickIceCreamHead", "peck", "perryChop", "perryHatThrow", "photoSnap", "pie", "pinkify", "poke", "rub", "slap", "snowDive", "sprinkle", "tailTickle", "tantrum", "ticket", "tongueLick", "wave", "yarnRoll"])
+        XCTAssertEqual(Set(VisitAction.allCases.map(\.rawValue)), ["bakaBaka", "bearHug", "bite", "bomb", "boo", "caneSwing", "coconutThrow", "dance", "eggBarrage", "eggToss", "fanCool", "finger", "fist", "flies", "flyKick", "foam", "fosterKick", "freeze", "giantHeart", "gift", "heart", "highFive", "hornBump", "hug", "jackBow", "jackSwordSlash", "jelly", "johnnyCombHost", "johnnyFlirt", "laserText", "lasso", "magnifyInspect", "nah", "panterHat", "patrickBellyBump", "patrickIceCreamHead", "peck", "perryChop", "perryHatThrow", "photoSnap", "pie", "pinkify", "poke", "rub", "slap", "snowDive", "sprinkle", "tailTickle", "tantrum", "ticket", "tongueLick", "wave", "yarnRoll"])
     }
 
     func testHostMarkRawValues() {

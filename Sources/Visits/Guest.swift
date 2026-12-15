@@ -8,6 +8,7 @@ struct GuestDraw {
     let showText: Bool
     var prop: VisitProp? = nil
     var spectators: [PetState] = []
+    var beam: LaserBeam? = nil
 }
 
 /// Karşıdan gelen misafir zombi: kenardan yürüyerek girer, hareketi yapar, koşarak çıkar
@@ -32,6 +33,8 @@ final class Guest {
     var fired: Set<Int> = []
     var nextGlyph: CFTimeInterval = 0
     var prop: VisitProp?
+    var beam: LaserBeam?              // lazer: gözlerden kalemin ucuna giden ışın (bu kare)
+    var laser: GuestLaser?            // lazer: yazının şekli, yeri ve yazmanın başladığı an
     lazy var spectators: [PetState] = (act.move?.spectators ?? []).filter { $0 != gChar }.prefix(2).map { kind in
         let pet = PetState()
         pet.charOverride = kind
@@ -65,7 +68,8 @@ final class Guest {
         let v = max(150 * max(0.6, gSize), dist / 4.5) * (act == .boo ? 0.6 : 1)     // böö: sinsice, yavaş
         enterT = Double(dist / v)
         exitT = Double(dist / (v * 1.8))
-        actT = act.actDuration + (text.isEmpty ? 0 : max(0, 3.4 - act.actDuration))
+        actT = act == .laser ? laserActTime(laserWords(text))                  // lazer: yazının uzunluğu kadar
+            : act.actDuration + (text.isEmpty ? 0 : max(0, 3.4 - act.actDuration))
         startAt = now + max(0, min(4, delay))
         x = edgeX
         exitFromX = edgeX
@@ -94,6 +98,7 @@ func drawGuest(_ g: inout GraphicsContext, size: CGSize, t: Double, gd: GuestDra
     cg.translateBy(x: gs.origin.x - o.x, y: size.height - (gs.origin.y - o.y) - w.height)
     drawCharacter(&cg, size: w, t: t, s: gs)
     if let pr = gd.prop { drawVisitProp(g, pr, size: size, o: o) }
+    if let b = gd.beam { drawLaserBeam(g, b, size: size, o: o, t: t) }
 
     // isim etiketi: kafanın üstünde
     let topW = petWorld(gs, 455, charFX(gs.charOverride ?? .fallback).top)

@@ -444,6 +444,56 @@ func renderPreviews(to dir: String) {
             Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox)
         }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: write ? dir : nil, name)
     }
+    // lazer: her karakter misafirken ışın iki gözünden (göz çapaları) yazının ucuna gider; yazı yarıda, ev sahibi kaleme bakar
+    for gk in CharKind.allCases {
+        let name = "visit_laser_\(gk.rawValue)"
+        gSize = 1
+        gRandom = PetRandom(name)
+        let w: CGFloat = 900, h: CGFloat = 380
+        let host = PetState()
+        host.charOverride = gk == .zombie ? .blob : .zombie
+        host.origin = pt(w * 0.55, 0)
+        host.wideOrigin = .zero
+        host.mouth = 1.2
+        let gs = PetState()
+        gs.charOverride = gk
+        gs.origin = pt(w * 0.55 - kWinW * 0.62, 0)
+        gs.squint = 0.55
+        gs.mouth = 1.08
+        let lg = LaserGlyphs(kLaserDefault, fontSize: 64)
+        let write = laserWriteTime(kLaserDefault), e = write * 0.6
+        let lz = GuestLaser(glyphs: lg, origin: pt(40, h - lg.size.height - 6), write: write)
+        let pen = lz.screenPoint(lg.pen(CGFloat(e / write)))
+        func look(_ from: CGPoint) -> CGPoint {
+            let d = max(1, hypot(pen.x - from.x, pen.y - from.y))
+            return CGPoint(x: 0.9 * (pen.x - from.x) / d, y: -0.9 * (pen.y - from.y) / d)
+        }
+        let fx = charFX(gk)
+        gs.look = look(petWorld(gs, (fx.eyes[0].x + fx.eyes[1].x) / 2, (fx.eyes[0].y + fx.eyes[1].y) / 2))
+        host.look = look(petWorld(host, 455, 330))
+        let eyes = fx.eyes.map { petWorld(gs, $0.x + gs.look.x * 10, $0.y + gs.look.y * 10) }
+        host.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false, beam: LaserBeam(eyes: eyes, to: pen, power: 1))
+        let ox = host.origin.x
+        savePNG(ZStack(alignment: .bottomLeading) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
+            Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox)
+            LaserTextView(glyphs: lg, start: 0, write: write, fixed: e).offset(x: lz.origin.x, y: -lz.origin.y)
+        }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
+    }
+    do {
+        // lazer yazıları açık ve koyu masaüstünde (en uzunu 20 harf, Türkçe harflerle); sağdaki yeni bitti, parlıyor
+        let texts = [(kLaserDefault, 30.0), ("Toplantı başladı ağa", 30.0), (kLaserDefault, laserWriteTime(kLaserDefault) + 0.1)]
+        func row(_ dark: Bool) -> some View {
+            HStack(spacing: 0) {
+                ForEach(texts.indices, id: \.self) { i in
+                    LaserTextView(glyphs: LaserGlyphs(texts[i].0, fontSize: 52), start: 0, write: laserWriteTime(texts[i].0), fixed: texts[i].1)
+                }
+            }
+            .padding(10)
+            .background(DesktopBackdrop(dark: dark))
+        }
+        savePNG(VStack(spacing: 0) { row(false); row(true) }, scale: 2, to: dir, "visit_laser_text")
+    }
     do {
         let vm = VisitModel()
         vm.shown = true
