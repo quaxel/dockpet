@@ -24,6 +24,7 @@ extension PetController: PetBodyHost {
     func movePanel(to origin: NSPoint) { panel.setFrameOrigin(origin) }
     var homeX: CGFloat? { outgoing?.homeX }
     var leanTilt: CGFloat { windows.leanTilt }
+    var raidLock: Bool { visits.raid != nil }
     var walkBlocked: Bool {
         windows.game != nil || mood.sleeping || outgoing != nil || guest != nil || visits.raid != nil || bombGame.holding || state.act != nil || temper.anger >= 0.55
             || temper.rageStart != nil || menuIsOpen || settingsIsOpen || dropIsOpen || chatIsOpen || dropModel.busy != nil || typing.busy

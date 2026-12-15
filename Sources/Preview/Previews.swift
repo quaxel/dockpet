@@ -396,6 +396,8 @@ func renderPreviews(to dir: String) {
         moves.append(("visit_pie_\(hk.rawValue)", .zombie, hk, { h, g in h.pie = 0.55; g.mouth = 1.2; return (kWinW * 0.62, nil) }))
         moves.append(("visit_slap_\(hk.rawValue)", .aira, hk, { h, g in
             raiseHand(g, .open); g.gestureSide = 1; h.slapMark = 1; h.slapSide = -1; return (CharKind.aira.def.punchReach, nil) }))
+        moves.append(("visit_bandage_\(hk.rawValue)", .zombie, hk, { h, g in      // baskından sonra: morluk ve yara bandı
+            h.bandage = kRaidBandage; h.mouth = 0.7; g.mouth = 1.2; return (kWinW * 0.62, nil) }))
     }
     for gk in CharKind.allCases {                                              // her karakter en kısaya, en uzuna ve en genişe sarılır
         for hk in [CharKind.pati, .komiser, .blob] where hk != gk { moves.append(("visit_hug_\(gk.rawValue)_\(hk.rawValue)", gk, hk, hugBoth)) }
@@ -507,7 +509,7 @@ func renderPreviews(to dir: String) {
         host.wideOrigin = .zero
         host.mouth = end ? 0.6 : 1.25
         host.anger = end ? 0.6 : 0
-        if !end { host.slapMark = 1; host.slapSide = 1 }
+        if !end { host.slapMark = 1; host.slapSide = 1 } else { host.bandage = kRaidBandage }   // sonuçla birlikte yara bandı
         let hfx = charFX(.zombie)
         let face = petWorld(host, (hfx.eyes[0].x + hfx.eyes[1].x) / 2, (hfx.eyes[0].y * 2 + hfx.mouth.y) / 3)
         func raider(_ k: CharKind, x: CGFloat, side: CGFloat, lift: CGFloat = 0) -> PetState {
@@ -543,12 +545,96 @@ func renderPreviews(to dir: String) {
                         GuestDraw(s: aira, name: "Mert", text: "", showText: false, beam: beam),
                         GuestDraw(s: haydo, name: "Elif", text: "", showText: false)]
         var hud = RaidHUD(hits: end ? 14 : 7, flings: end ? 9 : 4, left: end ? 0 : 12, at: pt(w / 2, h - 12))
-        if end { let v = raidVerdict(hits: 14, flings: 9); hud.title = v.title; hud.sub = v.sub }
+        if end { let v = raidVerdict(hits: 14, flings: 9, combo: 4); hud.title = v.title; hud.sub = v.sub }
         host.raidHUD = hud
         let ox = host.origin.x
         savePNG(ZStack(alignment: .bottomLeading) {
             Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
             Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox)
+        }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
+    }
+    // baskında dayak: ev sahibi havada takla atıyor; yumrukçu zıplamış yüzüne vuruyor, pasta ve lazer yerden yukarı gidiyor,
+    // biri altına koşuyor; başının üstünde kombo. Nakavt: son yumrukla ekranın öbür ucuna uçuyor, tabelada "K.O.!"
+    for (name, ko) in [("visit_raid_air", false), ("visit_raid_ko", true)] {
+        gSize = 1
+        gRandom = PetRandom(name)
+        let w: CGFloat = 1500, h: CGFloat = 640
+        let host = PetState()
+        host.charOverride = .zombie
+        let hx = ko ? w * 0.74 : w * 0.5
+        host.origin = pt(hx - kWinW / 2, ko ? 150 : 250)
+        host.wideOrigin = .zero
+        host.airborne = true
+        host.spin = ko ? 130 : -38
+        host.mouth = 1.3
+        host.look = CGPoint(x: 0.3, y: -0.6)
+        host.slapMark = ko ? 0 : 1; host.slapSide = 1
+        let hfx = charFX(.zombie)
+        let face = spunPoint(petWorld(host, (hfx.eyes[0].x + hfx.eyes[1].x) / 2, (hfx.eyes[0].y * 2 + hfx.mouth.y) / 3),
+                             pivot: pt(host.origin.x + kWinW / 2, host.origin.y + kFootPad + 50), deg: host.spin)
+        func raider(_ k: CharKind, x: CGFloat, lift: CGFloat = 0) -> PetState {
+            let s = PetState()
+            s.charOverride = k
+            s.origin = pt(x - kWinW / 2, lift)
+            s.facing = x > face.x ? -1 : 1
+            s.mouth = 1.15
+            s.anger = 0.75
+            s.look = CGPoint(x: s.facing * 0.6, y: -0.7)
+            return s
+        }
+        func handLift(_ s: PetState) -> CGFloat { face.y - (petWorld(s, 455, 380).y - s.origin.y) }
+        var draws: [GuestDraw] = []
+        if ko {
+            let fox = raider(.fox, x: w * 0.38)
+            fox.origin.y = handLift(fox) - 120
+            fox.gesture = .fist; fox.gestureSide = 1; fox.gestureP = 0.257; fox.anger = 1; fox.facing = 1
+            fox.look = CGPoint(x: 0.9, y: 0)
+            draws.append(GuestDraw(s: fox, name: "Mustafa", text: "", showText: false))
+            for (k, x, n) in [(CharKind.blob, w * 0.18, "Zeynep"), (.aira, w * 0.27, "Mert")] {
+                let s = raider(k, x: x); s.rage = 0.6; s.anger = 0; s.look = CGPoint(x: 0.9, y: -0.2)
+                draws.append(GuestDraw(s: s, name: n, text: "", showText: false))
+            }
+        } else {
+            let fox = raider(.fox, x: face.x + CharKind.fox.def.punchReach)
+            fox.origin.y = handLift(fox)                                    // zıplamış (havada panik pozu yok: yumruk görünür)
+            fox.gesture = .fist; fox.gestureSide = -1; fox.gestureP = 0.257
+            let blob = raider(.blob, x: hx - 1.2 * kWinW)
+            blob.gesture = .open; blob.gestureSide = 1; blob.gestureP = 0.16; blob.look = CGPoint(x: 0.6, y: -0.8)
+            let hand = petWorld(blob, 455 + 230, 380)
+            let pie = VisitProp(kind: .pie, p: pt(hand.x + (face.x - hand.x) * 0.6, hand.y + (face.y - hand.y) * 0.6 + 60 * 4 * 0.24), rot: 200)
+            let aira = raider(.aira, x: hx + 1.25 * kWinW)
+            aira.squint = 0.55
+            let afx = charFX(.aira)
+            let mid = petWorld(aira, (afx.eyes[0].x + afx.eyes[1].x) / 2, (afx.eyes[0].y + afx.eyes[1].y) / 2)
+            let d = max(1, hypot(face.x - mid.x, face.y - mid.y))
+            aira.look = CGPoint(x: 0.9 * (face.x - mid.x) / d, y: -0.9 * (face.y - mid.y) / d)
+            let beam = LaserBeam(eyes: afx.eyes.map { petWorld(aira, $0.x + aira.look.x * 10, $0.y + aira.look.y * 10) }, to: face, power: 1)
+            let haydo = raider(.haydo, x: hx - 0.55 * kWinW)
+            haydo.walking = true; haydo.walkPhase = 1.2; haydo.gesture = .point; haydo.gestureSide = 1; haydo.gestureP = 0.16
+            draws = [GuestDraw(s: fox, name: "Mustafa", text: "", showText: false),
+                     GuestDraw(s: blob, name: "Zeynep", text: "", showText: false, prop: pie),
+                     GuestDraw(s: aira, name: "Mert", text: "", showText: false, beam: beam),
+                     GuestDraw(s: haydo, name: "Elif", text: "", showText: false)]
+        }
+        host.raiders = draws
+        func glyph(_ s: String, _ p: CGPoint, _ c: UInt32, _ size: CGFloat) {
+            var q = Particle(kind: .zzz, p: p, v: .zero, life: 1.6, size: size, color: c)
+            q.glyph = s; q.wide = true; q.age = 0.3
+            host.particles.append(q)
+        }
+        if ko {
+            glyph("K.O.!", pt(face.x, face.y + 140), 0xFF3B3B, 44)
+        } else {
+            glyph(raidComboText(3), pt(face.x, face.y + 120), 0xFFD23F, 19)
+            glyph("⚔️+2", pt(face.x - 90, face.y + 60), 0xFF7A6A, 14)
+        }
+        var hud = RaidHUD(hits: ko ? 16 : 11, flings: ko ? 7 : 4, left: ko ? 0 : 9, at: pt(w / 2, h - 12))
+        if ko { hud.title = "K.O.! 💥" }
+        host.raidHUD = hud
+        let ox = host.origin.x, oy = host.origin.y
+        savePNG(ZStack(alignment: .bottomLeading) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
+            Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox, y: -oy)
         }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
     }
     do {

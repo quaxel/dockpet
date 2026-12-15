@@ -122,7 +122,7 @@ skeleton(&g, size: size, t: t, s: s,
 
 Sıra: pencerenin alt ortası (`kFootPad` yukarıda) → `gSize` → `moveTransform` (öfke titremesi, nöbette şişme) → `squash` → `stretch` (isteğe bağlı: tuhaflığın ek ezilmesi, Pati'nin gerinmesi) → `tilt` → `lift` → `pose` (isteğe bağlı kapanış, pt biriminde: karaktere özel dönüş ya da zıplama, Aira'nın pirueti, Fındık'ın kuyruk kovalaması) → `kScale` → SVG ayak ortası. Zincire kendi adımını ekleme; ek hareketi `stretch`, `lift` ya da `pose` ile ver. Tıklama testi gibi dönüşümü bilmesi gereken kod aynı fonksiyonu `CGAffineTransform.identity` ile çağırır (`FosterArt.spaces`).
 
-Yüz izleri (`drawFaceMarks`: pasta kreması, tokat izi) bu iskeleti varsayar. Farklı bir dönüşüm kullanırsan izler yüzünden kayar.
+Yüz izleri (`drawFaceMarks`: pasta kreması, tokat izi, baskın sonrası morluk ve yara bandı) bu iskeleti varsayar. Farklı bir dönüşüm kullanırsan izler yüzünden kayar.
 
 **Gözler**, zorunlu hâller:
 - **Bakış:** `s.look` (−1…1; y+ aşağı). Göz ±9–14 birim kayar; çevresinde en az 15 birim boş yüz bırak.
@@ -167,7 +167,7 @@ Karakter aşağıdaki her alana tepki vermek zorundadır. Kabul ölçütü, ilgi
 | `s.gesture`, `s.gestureP`, `s.gestureSide` | El hareketlerinde | `gestureSide` tarafındaki kol `gestureEnv` ile kalkar, uçtaki parmaklı el en son çizilir (5. bölüm) |
 | `s.hug`, `s.hugSide`, `s.hugPartner` | Sarılırken | 8. bölüm |
 | `s.brainHover` | İmleç obje üstündeyken | Obje %3–6 büyür, çevresine parlak çerçeve gelir |
-| `s.dizzy`, `s.pie`, `s.slapMark` | Takla, ziyaret | Ortak kod çizer (yıldızlar, krema, el izi); karakterin bir şey yapması gerekmez |
+| `s.dizzy`, `s.pie`, `s.slapMark`, `s.bandage` | Takla, ziyaret, baskın | Ortak kod çizer (yıldızlar, krema, el izi, morluk ve yara bandı); karakterin bir şey yapması gerekmez |
 
 ## 8. Zorunlu ortak ziyaret hareketleri
 
@@ -191,7 +191,7 @@ Ziyarette misafir, karşı Mac'te **kendi karakteriyle** çizilir ve ev sahibine
 
 **Karakterin bu hareketler için verdiği şeyler (zorunlu):**
 
-1. **Yüz çapaları** (`charFX`): `eyes` (iki göz merkezi), `mouth` (ağız ortası), `top` (kafanın ya da tepedeki objenin en üstü). Pasta, tokat izi, lazerin ışını, ipuçları, menü, açılır pencereler ve misafir etiketi bunlara göre durur.
+1. **Yüz çapaları** (`charFX`): `eyes` (iki göz merkezi), `mouth` (ağız ortası), `top` (kafanın ya da tepedeki objenin en üstü). Pasta, tokat izi, morluk ve yara bandı, lazerin ışını, ipuçları, menü, açılır pencereler ve misafir etiketi bunlara göre durur.
 2. **El paleti** (`HandPal`): ten (üst/alt), açık ten, kontur, tırnak, uç. Ortak el (`drawHand`) bu paletle `.open`, `.fist`, `.point`, `.nah`, `.finger` şekillerini çizer.
 3. **El hareketi açısı:** `gestureSide` tarafındaki kol `gestureEnv(s.gestureP)` oranında el hareketi açısına gider. Uzun kolda ~55°, kısa kolda ~92°. Kol ~1,4× uzar, uçtaki parmaklı el yüz hizasında olmalı.
 4. **Sarılma kolu:** açıyı ve uzamayı karakter seçmez; ortak `hugPose` eli yandakinin omzuna yöneltir. Karakter üç değer verir ve bunu kol döngüsünde kullanır.
@@ -269,6 +269,7 @@ Ayarlardaki karakter paneli, ziyaret paneli, kısayollar, baş dönmesi yıldız
 | `x_hang_head`, `x_hang_foot`, `x_hang_hand` | Tutulan noktadan sarkıyor, kollar yere doğru |
 | `x_designs` (açık ve koyu masaüstü) | Silüet ve yüz iki zeminde de okunuyor, ışıltı doygun |
 | `visit_pie_x`, `visit_slap_x` | Krema yüzü kaplıyor, el izi yanakta |
+| `visit_bandage_x` | Morluk göz altında, yara bandı yanakta; ikisi de yüzün içinde, ağızda ya da kulakta değil |
 | `visit_punch_x`, `visit_highfive_…`, `visit_poke_…` | Yumruk ve parmak yüze değiyor, avuçlar buluşuyor |
 | `visit_laser_x` | Işın iki gözün ortasından çıkıyor, kaşta ya da yanakta değil |
 | `visit_hug_x_pati`, `visit_hug_x_komiser`, `visit_hug_x_blob` | İki el de yandakinin omzunda ya da üst kolunda; yüzde, gözde ya da havada değil |

@@ -78,6 +78,7 @@ extension PetController {
         state.dizzy += ((now < dizzyUntil ? 1 : 0) - state.dizzy) * min(1, dt * 6)
         state.pie = max(0, state.pie - dt / 2.8)
         state.slapMark = max(0, state.slapMark - dt / 3)
+        if state.bandage > 0 { state.bandage = max(0, state.bandage - dt) }
         state.tint = max(0, state.tint - dt / 3.5)
         state.frozen = max(0, state.frozen - dt / 0.6)
         state.mark = max(0, state.mark - dt / (state.markKind == .soot ? 9 : 3.2))

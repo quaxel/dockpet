@@ -92,6 +92,93 @@ final class RaidTests: XCTestCase {
         XCTAssertEqual(raidVerdict(hits: 4, flings: 3).title, "Baskıncılar kazandı 😈")
     }
 
+    // MARK: Dayak: havada puan, kombo, uçurma, nakavt
+
+    func testAirHitsAndAirFlingsScoreDoubleAndHitsInTheAirMakeACombo() throws {
+        _ = visits.receive(raidMsg(crew(["Mustafa", "Ayşe", "Can"])), host: "10.0.0.9")
+        let raid = try XCTUnwrap(visits.raid)
+        run(kRaidLead + raid.enterT + 0.5)
+        let now = t - raid.startAt
+        XCTAssertTrue(raid.hit(0, t: now))
+        XCTAssertTrue(raid.hit(1, t: now, air: true))
+        XCTAssertTrue(raid.hit(2, t: now, air: true))
+        XCTAssertEqual(raid.hits, 1 + 2 * kRaidAirPoints)
+        XCTAssertEqual(raid.combo, 2, "yerdeki vuruş komboya girmez")
+        XCTAssertEqual(raid.landed(now: t), 2, "inince kombo biter")
+        XCTAssertEqual(raid.combo, 0)
+        XCTAssertTrue(raid.hit(1, t: now, air: true))
+        XCTAssertEqual(raid.maxCombo, 2, "en uzunu kalır")
+        XCTAssertTrue(visits.flingRaider(0, air: true))
+        XCTAssertTrue(visits.flingRaider(1))
+        XCTAssertEqual(raid.flings, kRaidAirPoints + 1, "havadakini fırlatmak 2 puan")
+        run(raid.fightEnd - (t - raid.startAt) + 0.05)
+        XCTAssertEqual(net.of("raidEnd").first?.msg.score, [raid.hits, raid.flings, 2])
+    }
+
+    func testEveryGroundHitLaunchesTheHostOnceItHasLanded() {
+        XCTAssertTrue(raidLaunches(sinceLanding: kRaidLaunchRest))
+        XCTAssertFalse(raidLaunches(sinceLanding: kRaidLaunchRest - 0.01), "inişi görünsün")
+        _ = visits.receive(raidMsg(crew(["Mustafa", "Ayşe"])), host: "10.0.0.9")
+        let raid = visits.raid!
+        _ = raid.landed(now: 500)
+        XCTAssertFalse(raid.launches(now: 500.2))
+        XCTAssertTrue(raid.launches(now: 500.5))
+    }
+
+    func testTheLaserWritesItsTextOnceOnItsOwnClockThenOnlyAimsAtTheHost() {
+        func gu(_ m: VisitAction) -> Guest { Guest(act: m, from: "Ayşe", text: "", hostX: 500, ground: 0, screen: CGRect(x: 0, y: 0, width: 1000, height: 800), delay: 0, now: 0) }
+        let rd = Raider(name: "Ayşe", move: .laser, gu: gu(.laser), side: 1, gap: 200, enterT: 1)
+        rd.cycle0 = 10
+        XCTAssertNil(rd.laserWriting(now: 9.9), "tur başlamadan yazmaz")
+        XCTAssertEqual(rd.laserWriting(now: 10), 0)
+        rd.cycle0 = 12.5                                                       // ev sahibi uçup kondu: tur baştan
+        XCTAssertEqual(rd.laserWriting(now: 12), 2, "yazı baştan başlamaz, sürer")
+        rd.laserDone = true
+        XCTAssertNil(rd.laserWriting(now: 13), "bitince yalnız ev sahibine sıkar")
+        XCTAssertNil(Raider(name: "Can", move: .fist, gu: gu(.fist), side: 1, gap: 200, enterT: 1).laserWriting(now: 20))
+    }
+
+    func testFlingingTheKnockoutRaiderCancelsTheKnockout() throws {
+        _ = visits.receive(raidMsg(crew(["Mustafa", "Ayşe"])), host: "10.0.0.9")
+        let raid = try XCTUnwrap(visits.raid)
+        run(kRaidLead + raid.fightEnd - kRaidKORun + 0.2)
+        raid.koBy = 1
+        XCTAssertTrue(visits.flingRaider(1))
+        XCTAssertNil(raid.koBy, "son anda savuştu")
+    }
+
+    func testComboTextFollowsTurkishVowelHarmony() {
+        XCTAssertEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 20, 30, 40, 60, 90, 100].map(raidComboText),
+                       ["2'li KOMBO!", "3'lü KOMBO!", "4'lü KOMBO!", "5'li KOMBO!", "6'lı KOMBO!", "7'li KOMBO!", "8'li KOMBO!", "9'lu KOMBO!",
+                        "10'lu KOMBO!", "12'li KOMBO!", "20'li KOMBO!", "30'lu KOMBO!", "40'lı KOMBO!", "60'lı KOMBO!", "90'lı KOMBO!", "100'lü KOMBO!"])
+    }
+
+    func testResultLinesShowPointsAndTheLongestCombo() {
+        XCTAssertEqual(raidVerdict(hits: 14, flings: 9, combo: 4).sub, "⚔️ 14 · 🛡️ 9 · en uzun kombo 4")
+        XCTAssertEqual(raidVerdict(hits: 3, flings: 5, combo: 1).sub, "⚔️ 3 · 🛡️ 5", "tek vuruş kombo değil")
+        XCTAssertEqual(raidReport(target: "Ali", hits: 3, flings: 5), "Ali savundu 😤 ⚔️ 3 · 🛡️ 5")
+        XCTAssertEqual(raidReport(target: "Ali", hits: 14, flings: 9, combo: 4), "Baskını kazandık 😈 ⚔️ 14 · 🛡️ 9 · en uzun kombo 4")
+    }
+
+    func testSpunPointTurnsClockwiseAroundThePivot() {
+        let p = spunPoint(pt(0, 10), pivot: .zero, deg: 90)
+        XCTAssertEqual(p.x, 10, accuracy: 1e-9, "yukarıdaki nokta saat yönünde sağa gelir")
+        XCTAssertEqual(p.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(spunPoint(pt(5, 7), pivot: pt(5, 2), deg: 0), pt(5, 7))
+    }
+
+    func testRaidersFollowTheirResultWithTheLongestCombo() {
+        _ = visits.receive(VisitMsg(t: "raidInvite", from: "Mustafa", id: "r1", fport: 50000, target: "Ali", seat: "s1"), host: "10.0.0.9")
+        visits.joinRaid()
+        net.of("raidJoin")[0].reply(VisitMsg(t: "ack"))
+        _ = visits.receive(VisitMsg(t: "raidGo", id: "r1", dur: 25, target: "Ali"))
+        XCTAssertEqual(visits.receive(VisitMsg(t: "raidEnd", id: "r1", score: [9, 2, 3, 1])).t, "ack")
+        XCTAssertNotNil(visits.wentRaid, "fazla alanlı sonuç sayılmaz")
+        _ = visits.receive(VisitMsg(t: "raidEnd", id: "r1", score: [9, 2, 3]))
+        run(40)
+        XCTAssertTrue(host.flashes.contains(raidReport(target: "Ali", hits: 9, flings: 2, combo: 3)))
+    }
+
     // MARK: Hedef
 
     func testTargetAcceptsDefendsAndReportsTheScore() throws {
@@ -128,7 +215,7 @@ final class RaidTests: XCTestCase {
         let end = try XCTUnwrap(net.of("raidEnd").first)
         XCTAssertEqual(end.to, organizer)
         XCTAssertEqual(end.msg.id, "r1")
-        XCTAssertEqual(end.msg.score, [2, 1])
+        XCTAssertEqual(end.msg.score, [2, 1, 0], "baskıncılar, ev sahibi, en uzun kombo")
         XCTAssertFalse(raid.defended)
 
         run(raid.total - (t - raid.startAt) + 0.1)

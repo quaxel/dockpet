@@ -33,7 +33,7 @@ enum VisitCue: Equatable {
     case guestLeft                              // misafir gitti
     case raidInvite                             // baskın daveti geldi: davet kartı açılır (içeriği `inviteModel`'de)
     case raidInviteClosed                       // davet kartı kapanır (katılıp yola çıktı, vazgeçti, iptal ya da süresi doldu)
-    case raidOver                               // baskıncılar gitti: tabela ve tıklama pencereleri kalkar
+    case raidOver                               // baskıncılar gitti: tabela kalkar, katman yine tıklamayı geçirir
 }
 
 /// Ziyaretin karakterden istedikleri: yeri, durumu ve görsel etkiler. `PetController` sağlar
@@ -120,7 +120,7 @@ final class VisitSession {
     /// Baskının sonucu: karakter eve dönünce söyler
     var raidResult: String?
     /// Hedef: baskıncılara tıklamayı yakalayan küçük pencereler; davetli: davet kartı (ev sahibi kurar ve kaldırır)
-    var raidHitPanels: [NSPanel] = []
+    var raidHover = false                   // fare bir baskıncının üstünde (imleç el)
     var invitePanel: NSPanel?
 
     init(net: VisitLink = VisitNet(), defaults: UserDefaults = .standard, clock: @escaping () -> CFTimeInterval = CACurrentMediaTime) {

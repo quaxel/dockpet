@@ -64,7 +64,7 @@ extension PetController: VisitHost {
         case .raidOver:
             state.raiders = []
             state.raidHUD = nil
-            closeRaidHitPanels()
+            endRaidClicks()
         }
     }
 }

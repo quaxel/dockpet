@@ -16,8 +16,24 @@ let kRaidFight: Double = 20
 let kRaidComeback: Double = 3
 /// Baskıncılar yola çıktıktan bu kadar sonra hedefin ekranına girer (sn)
 let kRaidLead: Double = 1.5
-/// Savunma bitince sonuç bu kadar görünür, sonra baskıncılar koşarak gider (sn)
-let kRaidOutro: Double = 2.6
+/// Savunma bitince sonuç bu kadar görünür (önce nakavt, sonra sonuç), sonra baskıncılar koşarak gider (sn)
+let kRaidOutro: Double = 3.4
+/// Ev sahibinin uçuşunun gücü: uçuran ve havadaki vuruşların hızı bununla çarpılır
+let kRaidFly: CGFloat = 1.5
+/// Yerdeki ev sahibine inen her vuruş onu havaya uçurur; yalnız yere indikten `kRaidLaunchRest` sn sonra (inişi görünsün)
+let kRaidLaunchRest: Double = 0.35
+/// Baskında yere çarpan ev sahibi bu hızın üstündeyse seker (hızının `kRaidBounce` katıyla, yerde durana kadar)
+let kRaidBounceMin: CGFloat = 380
+let kRaidBounce: CGFloat = 0.5
+/// Havadaki ev sahibine inen vuruş da, havadaki baskıncıyı fırlatmak da bu kadar puan
+let kRaidAirPoints = 2
+/// Son saniye nakavtı: savunmanın bitmesine `kRaidKORun` sn kala bir baskıncı koşar, `kRaidKOHit` sn kala vurur (puan yok)
+let kRaidKORun: Double = 1.1
+let kRaidKOHit: Double = 0.25
+/// Nakavt yazısı sonuçtan önce bu kadar görünür (sn)
+let kRaidKOShow: Double = 1.2
+/// Baskından sonra yüzde yara bandı ve morluk bu kadar kalır (sn)
+let kRaidBandage: CGFloat = 300
 
 /// Baskına katılan: adı, karakteri, hareketi ve lazerde yazısı ("raid" mesajıyla hedefe gider)
 struct RaidMember: Codable, Equatable {
@@ -62,6 +78,31 @@ func raidSlots(_ n: Int, hostX: CGFloat, screen: CGRect, width w: CGFloat) -> [(
     var rank = 0
     while out.count < n { out.append((first, w * (0.62 + 0.35 * CGFloat(rank)))); rank += 1 }
     return Array(out.prefix(n))
+}
+
+extension VisitAction {
+    /// Baskında yakın dövüşen hareket: ev sahibi havadayken zıplayıp vurur (ötekiler yerden yukarı saldırır)
+    var raidMelee: Bool { self == .fist || self == .slap || self == .poke }
+}
+
+/// Takla atan gövdede bir nokta (y yukarı): çizimdeki gibi ayaktan 50 birim (× boyut) yukarıdaki `pivot` çevresinde, saat yönünde
+/// `deg` derece döner. Havada dönen ev sahibinin yüzünü bulmak için: pasta, lazer ve yumruk dönmüş yüze gider
+func spunPoint(_ p: CGPoint, pivot c: CGPoint, deg: CGFloat) -> CGPoint {
+    let a = deg * .pi / 180, dx = p.x - c.x, dy = p.y - c.y
+    return pt(c.x + dx * cos(a) + dy * sin(a), c.y - dx * sin(a) + dy * cos(a))
+}
+
+/// Yerdeki vuruş ev sahibini havaya uçurur mu: yere ineli `kRaidLaunchRest` sn olduysa her zaman
+func raidLaunches(sinceLanding: Double) -> Bool {
+    sinceLanding >= kRaidLaunchRest
+}
+
+/// "3'lü KOMBO!": sayının okunuşuna göre 'li, 'lı, 'lu, 'lü
+func raidComboText(_ n: Int) -> String {
+    let ones = ["", "li", "li", "lü", "lü", "li", "lı", "li", "li", "lu"]
+    let tens = ["", "lu", "li", "lu", "lı", "li", "lı", "li", "li", "lı"]
+    let suffix = n % 100 == 0 ? "lü" : n % 10 != 0 ? ones[n % 10] : tens[n / 10 % 10]
+    return "\(n)'\(suffix) KOMBO!"
 }
 
 // MARK: Kurucu
@@ -122,8 +163,8 @@ final class Raider {
     let name: String
     let move: VisitAction
     let gu: Guest
-    let side: CGFloat                       // ev sahibinin hangi yanında: -1 sol, +1 sağ
-    let gap: CGFloat                        // ev sahibine uzaklığı (merkezler arası)
+    var side: CGFloat                       // ev sahibinin hangi yanında: -1 sol, +1 sağ (ev sahibi uçup kenara düşerse yan değişir)
+    var gap: CGFloat                        // ev sahibine uzaklığı (merkezler arası)
     let enterT: Double                      // kenardan yerine koşma süresi
     var state = State.fighting
     var cycle0: CFTimeInterval = 0          // saldırı turlarının başladığı an (savunma başlayınca kurulur)
@@ -132,13 +173,27 @@ final class Raider {
     var vx: CGFloat = 0, spin: CGFloat = 0  // fırlatılınca
     var laserDone = false                   // lazer ilk turda ekrana yazar, sonra ev sahibini dağlar
     var laserScored = false
+    var laserAt: CFTimeInterval?            // yazıya başladığı an (yazının kendi saati)
+    var air = false                         // ev sahibi havada: kendi tarzıyla yukarı saldırır (yakın dövüşen zıplar)
+    var jumpAt: CFTimeInterval?             // havadaki ev sahibine zıpladı (o an)
+    var nextJump: CFTimeInterval = 0        // bir sonraki zıplama en erken
 
     init(name: String, move: VisitAction, gu: Guest, side: CGFloat, gap: CGFloat, enterT: Double) {
         self.name = name; self.move = move; self.gu = gu; self.side = side; self.gap = gap; self.enterT = enterT
     }
+
+    /// Lazerci ilk turda ekrana yazısını bir kez yazar; yazmaya başladığından beri geçen süre, yazmıyorsa nil. Yazının saati
+    /// saldırı turlarından ayrı: ev sahibi uçup konunca tur (`cycle0`) baştan başlar, yazı baştan başlamaz. Bitince
+    /// (`laserDone`) lazer yalnız ev sahibine sıkılır
+    func laserWriting(now: CFTimeInterval) -> Double? {
+        guard move == .laser, !laserDone else { return nil }
+        if laserAt == nil && now >= cycle0 { laserAt = now }
+        return laserAt.map { now - $0 }
+    }
 }
 
-/// Hedefin baskını: zaman çizelgesi (giriş, 20 sn savunma, sonuç, çıkış) ve puan (vuruş, fırlatma)
+/// Hedefin baskını: zaman çizelgesi (giriş, 20 sn savunma, sonuç, çıkış), puan (baskıncıların vuruşu, ev sahibinin
+/// fırlatması; havada 2 puan) ve ev sahibinin havada art arda yediği vuruşlar (kombo)
 final class Raid {
     enum Phase: Equatable { case waiting, entering, fight, outro, exit }
     let id: String
@@ -149,6 +204,13 @@ final class Raid {
     let enterT: Double
     let exitT: Double
     private(set) var hits = 0, flings = 0
+    /// Ev sahibi bu uçuşta havada kaç vuruş yedi; baskının en uzunu
+    private(set) var combo = 0, maxCombo = 0
+    var hostAir = false                     // ev sahibi havada (son kare)
+    var groundSince: CFTimeInterval = 0     // ev sahibi en son ne zaman yere indi
+    var koBy: Int?                          // son saniye nakavtını vuracak baskıncı
+    var koLanded = false                    // nakavt indi: sonuçtan önce "K.O.!" yazar
+    var random: () -> Double = { .random(in: 0..<1) }
     var reported = false
     var nextFlash: CFTimeInterval = 0       // ev sahibinin yakınması seyrek olsun
     private var fired: Set<Int> = []
@@ -175,20 +237,35 @@ final class Raid {
         return fired.insert(id).inserted
     }
 
-    /// Hedef baskıncıya tıkladı: savunmada ve yerindeyse fırlatılır, ev sahibine puan
-    @discardableResult func fling(_ i: Int, t: Double, now: CFTimeInterval) -> Bool {
+    /// Hedef baskıncıya tıkladı: savunmada ve kavgadaysa fırlatılır, ev sahibine puan (zıplamış, havadaysa 2)
+    @discardableResult func fling(_ i: Int, t: Double, now: CFTimeInterval, air: Bool = false) -> Bool {
         guard raiders.indices.contains(i), phase(t) == .fight, raiders[i].state == .fighting else { return false }
         raiders[i].state = .flung(now)
-        flings += 1
+        raiders[i].jumpAt = nil
+        if koBy == i { koBy = nil }
+        flings += air ? kRaidAirPoints : 1
         return true
     }
 
-    /// Baskıncının vuruşu ev sahibine değdi: savunmada ve yerindeyse baskıncılara puan
-    @discardableResult func hit(_ i: Int, t: Double) -> Bool {
+    /// Baskıncının vuruşu ev sahibine değdi: savunmada ve kavgadaysa baskıncılara puan. Ev sahibi havadaysa 2 puan ve kombo
+    @discardableResult func hit(_ i: Int, t: Double, air: Bool = false) -> Bool {
         guard raiders.indices.contains(i), phase(t) == .fight, raiders[i].state == .fighting else { return false }
         raiders[i].hits += 1
-        hits += 1
+        hits += air ? kRaidAirPoints : 1
+        if air { combo += 1; maxCombo = max(maxCombo, combo) }
         return true
+    }
+
+    /// Ev sahibi yere indi: bu uçuşun kombosu biter (döner) ve sıfırlanır
+    func landed(now: CFTimeInterval) -> Int {
+        defer { combo = 0 }
+        groundSince = now
+        return combo
+    }
+
+    /// Yerdeki vuruş ev sahibini uçurur mu (savunmada, yere ineli yeterince olduysa)
+    func launches(now: CFTimeInterval) -> Bool {
+        raidLaunches(sinceLanding: now - groundSince)
     }
 
     /// Fırlatılan baskıncı `kRaidComeback` sonra geri koşar (sonuç gösterilene kadar; çıkışta dönmez)
@@ -241,13 +318,18 @@ func drawRaidHUD(_ g: GraphicsContext, _ h: RaidHUD, size: CGSize, o: CGPoint) {
     if let st { g.draw(st, at: pt(banner.midX, banner.maxY - 12 - ss.height / 2)) }
 }
 
+/// Puanlar ve en uzun kombo: "⚔️ 14 · 🛡️ 9 · en uzun kombo 4" (kombo 2'den azsa yazılmaz)
+func raidScoreLine(hits: Int, flings: Int, combo: Int) -> String {
+    "⚔️ \(hits) · 🛡️ \(flings)" + (combo >= 2 ? " · en uzun kombo \(combo)" : "")
+}
+
 /// Savunmanın sonucu: ev sahibinin gördüğü başlık ve alt yazı
-func raidVerdict(hits: Int, flings: Int) -> (title: String, sub: String) {
-    let sub = "\(hits) vuruş · \(flings) fırlatma"
+func raidVerdict(hits: Int, flings: Int, combo: Int = 0) -> (title: String, sub: String) {
+    let sub = raidScoreLine(hits: hits, flings: flings, combo: combo)
     return flings >= hits ? ("Savundun! 🛡️", sub) : ("Baskıncılar kazandı 😈", sub)
 }
 
 /// Baskıncıların eve dönünce gördüğü sonuç
-func raidReport(target: String, hits: Int, flings: Int) -> String {
-    flings >= hits ? "\(target) savundu 😤 \(hits) vuruş, \(flings) kez fırlattı" : "Baskını kazandık 😈 \(hits) vuruş, \(target) \(flings) kez fırlattı"
+func raidReport(target: String, hits: Int, flings: Int, combo: Int = 0) -> String {
+    (flings >= hits ? "\(target) savundu 😤 " : "Baskını kazandık 😈 ") + raidScoreLine(hits: hits, flings: flings, combo: combo)
 }

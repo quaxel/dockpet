@@ -125,6 +125,10 @@ extension PetController {
 
     func basketMouse(_ phase: Int) {
         let m = NSEvent.mouseLocation
+        if visits.raid != nil && !basket.on {                                   // baskında katman baskıncıya tıklamayı alır
+            if phase == 0 { raidClick(at: m) }
+            return
+        }
         switch phase {
         case 0: if !basket.press(at: m) { return }
         case 1: basket.drag(to: m)
@@ -134,7 +138,8 @@ extension PetController {
     }
 }
 
-/// Pota ve top pencerelerinin fare olayları (tıklama yalnız pota/top/düğme üstündeyken gelir: `placeBasket`)
+/// Pota ve top pencerelerinin ve tam ekran katmanının fare olayları (tıklama yalnız pota/top/düğme, balon ya da baskıncı
+/// üstündeyken gelir: `placeBasket`, `updateRaidClicks`)
 final class BasketMouseView: NSView {
     weak var controller: PetController?
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }

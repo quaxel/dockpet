@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// Ev sahibinin yüzüne yapışan pasta kreması ve yanaktaki tokat izi: karakterin yüz çapalarından (charFX: gözler, ağız),
-/// gövdeyle birlikte ezilip eğilir. Her karakterde ortak.
+/// Ev sahibinin yüzüne yapışan pasta kreması, yanaktaki tokat izi ve baskından kalan yara bandı: karakterin yüz
+/// çapalarından (charFX: gözler, ağız), gövdeyle birlikte ezilip eğilir. Her karakterde ortak.
 func drawFaceMarks(_ g: GraphicsContext, size: CGSize, t: Double, s: PetState) {
-    guard s.pie > 0.01 || s.slapMark > 0.01 || s.mark > 0.01 || s.swarm > 0.01 || s.tickle > 0.01 else { return }
+    guard s.pie > 0.01 || s.slapMark > 0.01 || s.mark > 0.01 || s.swarm > 0.01 || s.tickle > 0.01 || s.bandage > 0.01 else { return }
     let cf = charFX(s.charOverride ?? gChar)
     var g = g
     bodySpace(&g, size: size, t: t, s: s, headDY: s.headDY)
     let e0 = cf.eyes[0], e1 = cf.eyes[1], m = cf.mouth
     let span = cf.faceW > 0 ? cf.faceW : e1.x - e0.x
+    if s.bandage > 0.01 { drawBandage(g, s: s, e0: e0, e1: e1, m: m, span: span) }
     if s.slapMark > 0.01 {
         // kızarık el izi: avuç + dört parmak, ızın olduğu yanakta
         let c = pt(s.slapSide > 0 ? e1.x + span * 0.32 : e0.x - span * 0.32, (e0.y + m.y) / 2 + span * 0.08)
@@ -62,6 +63,27 @@ func drawFaceMarks(_ g: GraphicsContext, size: CGSize, t: Double, s: PetState) {
             let a = t * (2.2 + Double(i) * 0.5) + Double(i) * 2.1
             drawFly(fg, at: pt(hc.x + CGFloat(cos(a)) * span * 0.95, hc.y + CGFloat(sin(a)) * 46 - 30), t: t + Double(i), scale: 2.3)
         }
+    }
+}
+
+/// Baskının izi: sol gözün dış altında morluk, sağ yanakta çapraz yara bandı; son saniyelerde solar
+private func drawBandage(_ g: GraphicsContext, s: PetState, e0: CGPoint, e1: CGPoint, m: CGPoint, span: CGFloat) {
+    var bg = g
+    bg.opacity = Double(min(1, s.bandage / 6))
+    let u = span / 120
+    let bruise = pt(e0.x - span * 0.12, e0.y + span * 0.3)
+    bg.fill(ellipse(bruise.x, bruise.y, 30 * u, 17 * u, rot: 18), with: .color(hex(0x6B3FA0, 0.55)))
+    bg.fill(ellipse(bruise.x - 3 * u, bruise.y - 2 * u, 17 * u, 9 * u, rot: 18), with: .color(hex(0x3E6FC4, 0.38)))
+    var pg = bg
+    pg.translateBy(x: e1.x + span * 0.24, y: (e0.y + m.y) / 2 + span * 0.02)
+    pg.rotate(by: .degrees(-28))
+    let strip = Path(roundedRect: CGRect(x: -34 * u, y: -9 * u, width: 68 * u, height: 18 * u), cornerRadius: 9 * u)
+    pg.fill(strip, with: .color(hex(0xF3C792)))
+    pg.stroke(strip, with: .color(hex(0xC98B57)), lineWidth: 2.2 * u)
+    let pad = Path(roundedRect: CGRect(x: -11 * u, y: -7 * u, width: 22 * u, height: 14 * u), cornerRadius: 3 * u)
+    pg.fill(pad, with: .color(hex(0xFBE8CF)))
+    for x in [-24, -18, 18, 24] as [CGFloat] {                          // uçlardaki delikler
+        for y in [-3.5, 3.5] as [CGFloat] { pg.fill(ellipse(x * u, y * u, 1.4 * u, 1.4 * u), with: .color(hex(0xC98B57, 0.8))) }
     }
 }
 

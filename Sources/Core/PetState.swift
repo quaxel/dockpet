@@ -61,6 +61,7 @@ final class PetState {
     var pie: CGFloat = 0           // ziyaret: yüze yapışan pasta kreması 0 … 1
     var bomb: (lift: CGFloat, fuse: CGFloat, side: CGFloat)?   // bomba oyunu: avuçta sekiyor (avuçtan yükseklik pt, kalan fitil 0 … 1, el)
     var slapMark: CGFloat = 0      // ziyaret: yanakta tokat izi 0 … 1
+    var bandage: CGFloat = 0       // baskından sonra yüzde yara bandı ve morluk: kalan süre (sn)
     var slapSide: CGFloat = 1      // izin olduğu yanak (-1 sol, 1 sağ)
     var hug: CGFloat = 0           // ziyaret: sarılma 0 … 1 (yandakine bakan kol omzuna atılır)
     var tintColor: UInt32 = 0xFFFFFF // ziyaret: karakteri boyayan renk (zombi ısırığı yeşil, büyü pembe)

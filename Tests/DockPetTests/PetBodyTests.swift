@@ -18,6 +18,7 @@ final class PetBodyTests: XCTestCase {
         var homeX: CGFloat?
         var leanTilt: CGFloat = 0
         var walkBlocked = false
+        var raidLock = false
         var dizzyUntil: CFTimeInterval = 0
         var flash: (text: String, color: UInt32, until: CFTimeInterval)?
         var anger: [CGFloat] = []
@@ -232,6 +233,39 @@ final class PetBodyTests: XCTestCase {
         body.endDrag()
         XCTAssertEqual(host.cues, [])
         XCTAssertFalse(state.dragging)
+    }
+
+    func testDuringARaidItCannotBeGrabbedStaysOnItsScreenAndLandingsDoNotAnger() {
+        makeBody([Self.dock, Self.right])
+        host.raidLock = true
+        body.place(NSPoint(x: 800, y: Self.dockFloor))
+        grab(at: NSPoint(x: f.midX, y: f.minY + 150))
+        move(20, 0, frames: 3)
+        body.endDrag()
+        XCTAssertFalse(state.dragging, "baskında tutulamaz")
+        body.place(NSPoint(x: 1500, y: Self.dockFloor + 300))
+        body.thrown = true
+        body.vx = 2000
+        body.punchSpin = 540
+        elapsed(until: { !body.thrown })
+        XCTAssertGreaterThan(host.bonks, 0, "yan ekranın kenarı da duvar")
+        XCTAssertEqual(body.currentScreen(for: f).frame, Self.dock.frame)
+        XCTAssertEqual(host.anger, [], "dövülmek öfke nöbetine dönmez")
+        XCTAssertFalse(host.flash?.text.hasPrefix("Başım döndü") ?? false, "oyunu bölmez")
+        XCTAssertGreaterThan(host.dizzyUntil, 0, "başı yine döner")
+    }
+
+    func testDuringARaidTheBeatenHostBouncesOffTheFloorThenSettles() {
+        func landings(raid: Bool) -> Int {
+            makeBody()
+            host.raidLock = raid
+            body.place(NSPoint(x: 800, y: Self.dockFloor + 300))
+            body.thrown = true
+            elapsed(until: { !body.thrown })
+            return host.cues.filter { if case .landed = $0 { return true } else { return false } }.count
+        }
+        XCTAssertEqual(landings(raid: false), 1, "normalde yere iner, sekmez")
+        XCTAssertEqual(landings(raid: true), 3, "baskında 300 pt'den düşünce iki kez seker (75, 19 pt), alçalınca durur")
     }
 
     func testHardShakingTellsTheHostEachWay() {

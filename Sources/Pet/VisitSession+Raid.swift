@@ -162,11 +162,11 @@ extension VisitSession {
 
     // MARK: Hedef
 
-    /// Hedef baskıncıya tıkladı: savunmadaysa fırlatılır (ev sahibine puan)
-    func flingRaider(_ i: Int) -> Bool {
+    /// Hedef baskıncıya tıkladı: savunmadaysa fırlatılır (ev sahibine puan; havadaysa 2)
+    func flingRaider(_ i: Int, air: Bool = false) -> Bool {
         guard let r = raid else { return false }
         let now = clock()
-        return r.fling(i, t: now - r.startAt, now: now)
+        return r.fling(i, t: now - r.startAt, now: now, air: air)
     }
 
     /// Her kare: lobinin ve davetin süresi, baskının zaman çizelgesi; savunma bitince sonuç kurucuya gider
@@ -185,7 +185,7 @@ extension VisitSession {
         r.update(t: t, now: now)
         if !r.reported && t >= r.fightEnd {
             r.reported = true
-            if let ep = r.reply { net.send(VisitMsg(t: "raidEnd", id: r.id, score: [r.hits, r.flings]), to: ep, timeout: 2.5) { _ in } }
+            if let ep = r.reply { net.send(VisitMsg(t: "raidEnd", id: r.id, score: [r.hits, r.flings, r.maxCombo]), to: ep, timeout: 2.5) { _ in } }
         }
         if t >= r.total {
             raid = nil
@@ -223,10 +223,11 @@ extension VisitSession {
             host?.infoFlash(m.reason.map { VisitNames.clean($0, max: 80) } ?? "Baskın iptal oldu", 0xB49CFF, now + 2.6)
             return ack
         case "raidEnd":
-            guard let went = wentRaid, went.id == id, let sc = m.score, sc.count == 2, sc.allSatisfy({ (0...999).contains($0) }) else { return ack }
+            // puan: [baskıncılar, ev sahibi, en uzun kombo]
+            guard let went = wentRaid, went.id == id, let sc = m.score, (2...3).contains(sc.count), sc.allSatisfy({ (0...999).contains($0) }) else { return ack }
             wentRaid = nil
             for ep in went.relay { net.send(VisitMsg(t: "raidEnd", id: id, score: sc), to: ep, timeout: 2.5) { _ in } }
-            let text = raidReport(target: went.target, hits: sc[0], flings: sc[1])
+            let text = raidReport(target: went.target, hits: sc[0], flings: sc[1], combo: sc.count > 2 ? sc[2] : 0)
             if outgoing == nil { host?.infoFlash(text, 0xFFB547, now + 3.4) } else { raidResult = text }   // yoldaysa dönünce söyler
             return ack
         default:

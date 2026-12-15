@@ -29,6 +29,8 @@ protocol PetBodyHost: AnyObject {
     var leanTilt: CGFloat { get }
     /// Yürüyemez: pencere oyunu, uyku, ziyaret, misafir, elde bomba, tuhaflık, öfke, açık panel ya da süren iş
     var walkBlocked: Bool { get }
+    /// Baskın sürüyor: tutulamaz, bulunduğu ekrandan çıkmaz (kenarlar duvar), çarpıp düşmek öfkelendirmez
+    var raidLock: Bool { get }
     var dizzyUntil: CFTimeInterval { get set }
     var flash: (text: String, color: UInt32, until: CFTimeInterval)? { get set }
     func addAnger(_ amount: CGFloat, reason: AngerReason)
@@ -111,6 +113,7 @@ final class PetBody {
 
     /// Ekranın sol (-1) / sağ (1) kenarında, ayak hizasını kapsayan bitişik bir monitör var mı (varsa kenar duvar değil, geçilir)
     func edgeOpen(_ s: Screen, _ side: CGFloat, _ f: NSRect) -> Bool {
+        if host?.raidLock == true { return false }                              // baskında dövülürken yan ekrana kaçmaz
         let footY = f.minY + kFootPad + 2
         return screens().contains { o in
             o.frame != s.frame && abs(side < 0 ? o.frame.maxX - s.frame.minX : o.frame.minX - s.frame.maxX) < 1
@@ -174,7 +177,7 @@ final class PetBody {
     // MARK: Sürükle-bırak
 
     func beginDrag() {
-        guard let h = host, !h.visiting else { return }                          // ziyaretten dönerken tutulamaz
+        guard let h = host, !h.visiting, !h.raidLock else { return }             // ziyaretten dönerken ve baskında tutulamaz
         let m = mouseLocation()
         grab = CGPoint(x: m.x - petFrame.minX, y: m.y - petFrame.minY)
         dragStart = m
@@ -315,7 +318,7 @@ final class PetBody {
             brainV += 400 * k
         }
         wallHits += 1
-        if speed > 500 { h.addAnger(0.1, reason: .thrown) }
+        if speed > 500 && !h.raidLock { h.addAnger(0.1, reason: .thrown) }
         h.bodyCue(.bonk(at: p, k: k), now: now)
         if speed > 500 && now - lastBonk > 0.6 {
             lastBonk = now
@@ -437,20 +440,30 @@ final class PetBody {
                 if f.origin.y <= ground && vy <= 0 {                      // zemin altından başlayan zıplama hemen inmesin
                     f.origin.y = ground
                     let impact = -vy
-                    if thrown && impact > 900 || wallHits >= 2 || punchSpin != 0 {
-                        punchSpin = 0
-                        h.dizzyUntil = now + 2.6; h.flash = ("Başım döndü 😵‍💫", 0xFFE36B, now + 2.4)
-                        h.addAnger(0.28, reason: .thrown)
-                    } else if thrown && impact > 500 {
-                        h.addAnger(0.1, reason: .thrown)
+                    if h.raidLock && thrown && impact > kRaidBounceMin * max(0.35, gSize) {   // baskın: dövülen yerden seker
+                        vy = impact * kRaidBounce
+                        sqV += min(impact / (250 * max(0.35, gSize)), 4.5)
+                        brainV -= min(impact * 0.75, 650)
+                        h.bodyCue(.landed(impact: impact, feet: pt(f.midX, f.minY + kFootPad + 2)), now: now)
+                    } else {
+                        if h.raidLock {                                               // baskın: başı döner ama oyun sürüyor
+                            if punchSpin != 0 || impact > 900 { h.dizzyUntil = now + 1.4 }
+                            punchSpin = 0
+                        } else if thrown && impact > 900 || wallHits >= 2 || punchSpin != 0 {
+                            punchSpin = 0
+                            h.dizzyUntil = now + 2.6; h.flash = ("Başım döndü 😵‍💫", 0xFFE36B, now + 2.4)
+                            h.addAnger(0.28, reason: .thrown)
+                        } else if thrown && impact > 500 {
+                            h.addAnger(0.1, reason: .thrown)
+                        }
+                        sqV += min(impact / (250 * max(0.35, gSize)), 4.5)
+                        headV += min(impact * 0.35, 420)
+                        brainV -= min(impact * 0.75, 650)
+                        brainTiltV += CGFloat.random(in: -60...60)
+                        vy = 0
+                        state.airborne = false
+                        h.bodyCue(.landed(impact: impact, feet: pt(f.midX, f.minY + kFootPad + 2)), now: now)
                     }
-                    sqV += min(impact / (250 * max(0.35, gSize)), 4.5)
-                    headV += min(impact * 0.35, 420)
-                    brainV -= min(impact * 0.75, 650)
-                    brainTiltV += CGFloat.random(in: -60...60)
-                    vy = 0
-                    state.airborne = false
-                    h.bodyCue(.landed(impact: impact, feet: pt(f.midX, f.minY + kFootPad + 2)), now: now)
                 }
             } else if walkingNow && ground - f.origin.y > 2 {
                 // yürürken daha yüksek zeminli (Dock'lu) monitöre geçti: zıplayarak çıkar
