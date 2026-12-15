@@ -19,19 +19,7 @@ extension PetController {
         let k = max(0.6, gSize)
         showFxLayer()
 
-        // yaylar ve zıplama (ev sahibininkiyle aynı)
-        gu.sqV += (-320 * gs.squash - 14 * gu.sqV) * dt
-        gs.squash += gu.sqV * dt
-        gu.headV += (-260 * gs.headDY - 13 * gu.headV) * dt
-        gs.headDY = max(-30, min(30, gs.headDY + gu.headV * dt))
-        gu.brainV += (-180 * gs.brainDY - 9 * gu.brainV) * dt
-        gs.brainDY = max(-70, min(8, gs.brainDY + gu.brainV * dt))
-        if gu.lift > 0 || gu.vy > 0 {
-            gu.vy -= 1800 * max(0.35, gSize) * dt
-            gu.lift += gu.vy * dt
-            if gu.lift <= 0 { gu.lift = 0; gu.vy = 0; gu.sqV += 2.5 }
-        }
-        gs.airborne = gu.lift > 0
+        guestSprings(gu, dt: dt)
 
         let hostHead = outgoing == nil ? world(455, 330) : pt(gu.targetX - gu.dir * w * 0.62, gu.ground + kFootPad + svgHeight(330))
 
@@ -80,14 +68,7 @@ extension PetController {
             gs.look = CGPoint(x: gu.dir * 0.9, y: 0.1)
         }
 
-        // ağız
-        var mt: CGFloat = 1
-        if gs.anger > 0.25 { mt = 0.55 }
-        if gs.gesture != nil { mt = 1.12 + 0.1 * gesturePump(gs.gestureP) }
-        if gs.rage > 0.05 { mt = 1 + 0.3 * gs.rage }
-        if gs.music > 0.5 || gs.waving { mt = 1.15 }
-        if let mo = gu.mouthT { mt = mo; gu.mouthT = nil }
-        gs.mouth += (mt - gs.mouth) * min(1, dt * 10)
+        guestMouth(gu, dt: dt)
 
         gs.origin = pt(gu.x - w / 2, gu.ground + gu.lift)
         let showText = waiting || (t >= gu.enterT - 0.4 && t < gu.enterT + gu.actT + 0.4)
@@ -95,6 +76,35 @@ extension PetController {
         state.guest = GuestDraw(s: gs, name: gu.from, text: waiting ? "Evde yok… bekliyorum ⏳" : words, showText: showText, prop: gu.prop,
                                 spectators: gs.tantrumTime == nil ? [] : gu.spectators, beam: gu.beam)
         _ = k
+    }
+
+    /// Misafirin yayları (gövde, kafa, beyin) ve zıplaması: ev sahibininkiyle aynı
+    func guestSprings(_ gu: Guest, dt: CGFloat) {
+        let gs = gu.s
+        gu.sqV += (-320 * gs.squash - 14 * gu.sqV) * dt
+        gs.squash += gu.sqV * dt
+        gu.headV += (-260 * gs.headDY - 13 * gu.headV) * dt
+        gs.headDY = max(-30, min(30, gs.headDY + gu.headV * dt))
+        gu.brainV += (-180 * gs.brainDY - 9 * gu.brainV) * dt
+        gs.brainDY = max(-70, min(8, gs.brainDY + gu.brainV * dt))
+        if gu.lift > 0 || gu.vy > 0 {
+            gu.vy -= 1800 * max(0.35, gSize) * dt
+            gu.lift += gu.vy * dt
+            if gu.lift <= 0 { gu.lift = 0; gu.vy = 0; gu.sqV += 2.5 }
+        }
+        gs.airborne = gu.lift > 0
+    }
+
+    /// Misafirin ağzı: öfke, el hareketi, kollar havada, müzik; hareketin istediği (`mouthT`) hepsini ezer
+    func guestMouth(_ gu: Guest, dt: CGFloat) {
+        let gs = gu.s
+        var mt: CGFloat = 1
+        if gs.anger > 0.25 { mt = 0.55 }
+        if gs.gesture != nil { mt = 1.12 + 0.1 * gesturePump(gs.gestureP) }
+        if gs.rage > 0.05 { mt = 1 + 0.3 * gs.rage }
+        if gs.music > 0.5 || gs.waving { mt = 1.15 }
+        if let mo = gu.mouthT { mt = mo; gu.mouthT = nil }
+        gs.mouth += (mt - gs.mouth) * min(1, dt * 10)
     }
 
     /// Yumruk: misafir yan yana durduğu yerden kolunu kurar, atılıp yumruğu ev sahibinin yüzüne indirir ve yerine döner.

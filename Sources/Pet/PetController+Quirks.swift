@@ -47,7 +47,7 @@ extension PetController: QuirkHost {
     var idleFree: Bool {
         !mood.sleeping && !state.dragging && !state.airborne && !menuIsOpen && !settingsIsOpen && !clipIsOpen
             && !dropIsOpen && !chatIsOpen && reminders.active == nil && claudeWaiting.isEmpty && dropModel.busy == nil
-            && !chatModel.busy && state.yawn < 0.01 && !state.dropHover && temper.anger < 0.25 && temper.rageStart == nil && outgoing == nil && guest == nil && !bombGame.holding
+            && !chatModel.busy && state.yawn < 0.01 && !state.dropHover && temper.anger < 0.25 && temper.rageStart == nil && outgoing == nil && guest == nil && visits.raid == nil && !bombGame.holding
             && state.act == nil && windows.game == nil
     }
 

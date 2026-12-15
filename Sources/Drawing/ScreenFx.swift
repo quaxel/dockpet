@@ -55,6 +55,8 @@ func drawScreenFx(_ g: inout GraphicsContext, size: CGSize, t: Double, s: PetSta
     for b in s.balloons { drawBalloon(g, at: pt(b.p.x - o.x, size.height - (b.p.y - o.y)), r: b.r, color: b.color, sway: sin(b.age * 1.4 + b.phase)) }
     if let h = s.balloonHUD { drawBalloonHUD(g, at: pt(h.at.x - o.x, size.height - (h.at.y - o.y)), h) }
     if let gd = s.guest { drawGuest(&g, size: size, t: t, gd: gd, o: o) }
+    for gd in s.raiders { drawGuest(&g, size: size, t: t, gd: gd, o: o) }
+    if let h = s.raidHUD { drawRaidHUD(g, h, size: size, o: o) }
     if s.bodyInFx {
         // sürüklenen karakter: pet penceresinin yerinde ama kenarsız (pencere gövdesiz çizer, parçacıklar onun üstünde kalır)
         let w = winSize()

@@ -31,6 +31,7 @@ final class VisitHardeningTests: XCTestCase {
         func infoFlash(_ text: String, _ color: UInt32, _ until: CFTimeInterval) { flashes.append(text) }
         func visitCue(_ c: VisitCue, now: CFTimeInterval) {}
         func guestTick(_ gu: Guest, t: Double, waiting: Bool, dt: CGFloat, now: CFTimeInterval) {}
+        func raidTick(_ r: Raid, t: Double, dt: CGFloat, now: CFTimeInterval) {}
     }
 
     private var suite: String!, defaults: UserDefaults!, host: Host!, dir: URL!

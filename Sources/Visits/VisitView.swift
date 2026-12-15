@@ -38,6 +38,14 @@ final class VisitModel: ObservableObject {
     var onRemoveIP: (String) -> Void = { _ in }
     var onBlock: (String) -> Void = { _ in }
     var onClose: () -> Void = {}
+    // Baskın (kurucu): plan açıkken kart baskın görünümüne geçer
+    @Published var raid: RaidPlan?
+    var onRaid: () -> Void = {}
+    var onRaidBack: () -> Void = {}
+    var onRaidPick: (String) -> Void = { _ in }
+    var onRaidMove: (VisitAction) -> Void = { _ in }
+    var onRaidInvite: () -> Void = {}
+    var onRaidStart: () -> Void = {}
 }
 
 let kVisitCardWidth: CGFloat = 310
@@ -329,6 +337,8 @@ struct VisitView: View {
             }
             if m.showGIFs {
                 GifPickerView(p: m.gifs, onPick: m.onPickGIF, onBack: { m.showGIFs = false })
+            } else if let plan = m.raid {
+                FitOrScroll { RaidPlanView(m: m, plan: plan) }
             } else {
                 // küçük ekranda / çok Mac varken kart pencereye sığmazsa kaydırılır; açılan liste ve durum satırı görünür alana gelir
                 ScrollViewReader { proxy in
@@ -367,6 +377,8 @@ struct VisitView: View {
                     ForEach(VisitAction.allCases.filter { $0.group == g && ($0.owner == nil || $0.owner == gChar) }, id: \.self) { a in actionButton(a) }
                 }
             }
+            section("Baskın")
+            raidButton
             if let st = m.status {
                 HStack(spacing: 6) {
                     Image(systemName: st.bad ? "exclamationmark.triangle.fill" : (m.sending ? "antenna.radiowaves.left.and.right" : "checkmark.circle.fill"))
@@ -524,6 +536,30 @@ struct VisitView: View {
         .buttonStyle(PressStyle())
         .disabled(off)
         .help(a == .laser ? "Mesajını karşı ekrana lazerle yazar (en çok \(kLaserMaxLetters) harf; boşsa \(kLaserDefault))" : "")
+    }
+
+    /// "Baskın kur": seçili Mac'e ağdakilerle birlikte saldırmak için plan açılır
+    var raidButton: some View {
+        let off = m.sending || m.selected == nil
+        return Button(action: m.onRaid) {
+            HStack(spacing: 9) {
+                Image(systemName: "flag.2.crossed.fill").font(.system(size: 14, weight: .bold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Baskın kur").font(.system(size: 12, weight: .bold, design: .rounded))
+                    Text("Arkadaşlarını çağır, birlikte saldırın").font(.system(size: 9.5, weight: .semibold, design: .rounded)).opacity(0.7)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).opacity(0.6)
+            }
+            .foregroundStyle(off ? Color.white.opacity(0.5) : hex(0xFF8A4A))
+            .padding(.horizontal, 11)
+            .frame(height: 44)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(off ? 0.04 : 0.06)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(off)
+        .help("Seçili Mac'e ağdakilerle birlikte baskın: davet et, katılanlarla başlat, karşı taraf tıklayarak savunur")
     }
 
     /// Son gelenler ve engellenenler: ayrı, açılıp kapanan listeler (varsayılan kapalı); satıra tıklamak engeller / engeli kaldırır

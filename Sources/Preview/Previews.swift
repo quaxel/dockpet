@@ -494,6 +494,100 @@ func renderPreviews(to dir: String) {
         }
         savePNG(VStack(spacing: 0) { row(false); row(true) }, scale: 2, to: dir, "visit_laser_text")
     }
+    // baskın: ev sahibinin iki yanında dört baskıncı ve tabela. Savunmada: yumruk yüze iniyor, pasta uçuyor, lazer dağlıyor,
+    // biri fırlatılmış uçuyor. Sonda: baskıncılar kollar havada sevinir, tabelada sonuç
+    for (name, end) in [("visit_raid", false), ("visit_raid_end", true)] {
+        gSize = 1
+        gRandom = PetRandom(name)
+        let w: CGFloat = 1500, h: CGFloat = 520
+        let host = PetState()
+        host.charOverride = .zombie
+        let hx = w * 0.5
+        host.origin = pt(hx - kWinW / 2, 0)
+        host.wideOrigin = .zero
+        host.mouth = end ? 0.6 : 1.25
+        host.anger = end ? 0.6 : 0
+        if !end { host.slapMark = 1; host.slapSide = 1 }
+        let hfx = charFX(.zombie)
+        let face = petWorld(host, (hfx.eyes[0].x + hfx.eyes[1].x) / 2, (hfx.eyes[0].y * 2 + hfx.mouth.y) / 3)
+        func raider(_ k: CharKind, x: CGFloat, side: CGFloat, lift: CGFloat = 0) -> PetState {
+            let s = PetState()
+            s.charOverride = k
+            s.facing = -side
+            s.origin = pt(x - kWinW / 2, lift)
+            s.mouth = 1.1
+            s.look = CGPoint(x: -side * 0.9, y: 0.1)
+            if end { s.rage = 0.7; s.mouth = 1.2 }
+            return s
+        }
+        let fox = raider(.fox, x: hx + (end ? 0.62 * kWinW : CharKind.fox.def.punchReach), side: 1)
+        let blob = raider(.blob, x: hx - 0.62 * kWinW, side: -1)
+        let aira = raider(.aira, x: hx + 1.12 * kWinW, side: 1)
+        let haydo = raider(.haydo, x: hx - 1.12 * kWinW - (end ? 0 : 150), side: -1, lift: end ? 0 : 170)
+        var pie: VisitProp?, beam: LaserBeam?
+        if !end {
+            fox.gesture = .fist; fox.gestureSide = fox.facing; fox.gestureP = 0.257; fox.anger = 0.75
+            blob.gesture = .open; blob.gestureSide = blob.facing; blob.gestureP = 0.16
+            let hand = petWorld(blob, 455 + blob.facing * 230, 380)
+            pie = VisitProp(kind: .pie, p: pt(hand.x + (face.x - hand.x) * 0.55, hand.y + (face.y - hand.y) * 0.55 + 55), rot: 140)
+            aira.squint = 0.55
+            let afx = charFX(.aira)
+            let mid = petWorld(aira, (afx.eyes[0].x + afx.eyes[1].x) / 2, (afx.eyes[0].y + afx.eyes[1].y) / 2)
+            let d = max(1, hypot(face.x - mid.x, face.y - mid.y))
+            aira.look = CGPoint(x: 0.9 * (face.x - mid.x) / d, y: -0.9 * (face.y - mid.y) / d)
+            beam = LaserBeam(eyes: afx.eyes.map { petWorld(aira, $0.x + aira.look.x * 10, $0.y + aira.look.y * 10) }, to: face, power: 1)
+            haydo.tilt = -50; haydo.rage = 0.8; haydo.mouth = 1.3; haydo.airborne = true
+        }
+        host.raiders = [GuestDraw(s: fox, name: "Mustafa", text: "", showText: false),
+                        GuestDraw(s: blob, name: "Zeynep", text: "", showText: false, prop: pie),
+                        GuestDraw(s: aira, name: "Mert", text: "", showText: false, beam: beam),
+                        GuestDraw(s: haydo, name: "Elif", text: "", showText: false)]
+        var hud = RaidHUD(hits: end ? 14 : 7, flings: end ? 9 : 4, left: end ? 0 : 12, at: pt(w / 2, h - 12))
+        if end { let v = raidVerdict(hits: 14, flings: 9); hud.title = v.title; hud.sub = v.sub }
+        host.raidHUD = hud
+        let ox = host.origin.x
+        savePNG(ZStack(alignment: .bottomLeading) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
+            Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox)
+        }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
+    }
+    do {
+        // baskın: kurucunun planı (davetten önce), lobisi (davetlerden sonra) ve davetlinin kartı (katılmadan, katıldıktan sonra)
+        let port = NWEndpoint.Port(rawValue: kVisitPort)!
+        func peer(_ id: String, _ name: String, _ ip: String) -> VisitPeer {
+            VisitPeer(id: id, name: name, endpoint: .hostPort(host: NWEndpoint.Host(ip), port: port), isSelf: false, manual: false, build: kVisitBuild)
+        }
+        let ali = peer("a", "Ali'nin MacBook Pro'su", "10.0.0.2"), zeynep = peer("b", "Zeynep MacBook Air", "10.0.0.3"), mert = peer("c", "Mert'in iMac'i", "10.0.0.4")
+        let me = VisitPeer(id: "self", name: "Bu Mac (test)", endpoint: .hostPort(host: "127.0.0.1", port: port), isSelf: true, manual: false)
+        for (name, lobby) in [("visit_raid_plan", false), ("visit_raid_lobby", true)] {
+            let vm = VisitModel()
+            vm.shown = true
+            vm.peers = [ali, zeynep, mert, me]
+            vm.selected = "a"
+            var plan = RaidPlan(id: "r", target: ali)
+            if lobby {
+                plan.move = .laser
+                vm.text = "Hahaha"
+                plan.seats = [RaidSeat(id: "b", peerName: zeynep.name, endpoint: zeynep.endpoint, token: "1", state: .joined,
+                                       member: RaidMember(name: "Zeynep", char: "fox", move: "slap")),
+                              RaidSeat(id: "c", peerName: mert.name, endpoint: mert.endpoint, token: "2"),
+                              RaidSeat(id: "self", peerName: "Mustafa'nın MacBook'u", endpoint: me.endpoint, token: "3", state: .declined)]
+                vm.status = ("Davet gitti. Katılan olunca başlatabilirsin (davet 2 dk geçerli)", false)
+            } else {
+                plan.move = .pie
+                plan.picked = ["b", "c"]
+            }
+            vm.raid = plan
+            savePNG(VisitView(m: vm).frame(height: visitWindowSize().height).background(Color(white: 0.82)), scale: 2, to: dir, name)
+        }
+        let open = RaidInviteModel()
+        open.organizer = "Mustafa"; open.target = "Ali'nin MacBook Pro'su"; open.move = .laser; open.text = "Hahaha"
+        let joined = RaidInviteModel()
+        joined.organizer = "Mustafa"; joined.target = "Ali'nin MacBook Pro'su"; joined.move = .slap; joined.joined = true
+        joined.note = ("Katıldın! Mustafa başlatınca yola çıkacaksın", false)
+        savePNG(HStack(alignment: .top, spacing: 0) { RaidInviteView(m: open); RaidInviteView(m: joined) }.background(Color(white: 0.82)),
+                scale: 2, to: dir, "visit_raid_invite")
+    }
     do {
         let vm = VisitModel()
         vm.shown = true

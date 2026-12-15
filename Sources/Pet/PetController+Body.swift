@@ -25,7 +25,7 @@ extension PetController: PetBodyHost {
     var homeX: CGFloat? { outgoing?.homeX }
     var leanTilt: CGFloat { windows.leanTilt }
     var walkBlocked: Bool {
-        windows.game != nil || mood.sleeping || outgoing != nil || guest != nil || bombGame.holding || state.act != nil || temper.anger >= 0.55
+        windows.game != nil || mood.sleeping || outgoing != nil || guest != nil || visits.raid != nil || bombGame.holding || state.act != nil || temper.anger >= 0.55
             || temper.rageStart != nil || menuIsOpen || settingsIsOpen || dropIsOpen || chatIsOpen || dropModel.busy != nil || typing.busy
     }
 

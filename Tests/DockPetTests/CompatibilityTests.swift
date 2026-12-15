@@ -46,9 +46,13 @@ final class CompatibilityTests: XCTestCase {
         var m = VisitMsg(t: "visit", from: "Ali", id: "1", act: "dance", text: "selam", delay: 1, dur: 3, reason: "r", char: "haydo", move: "tantrum")
         m.gif = "https://static.klipy.com/x.gif"; m.img = Data([1]); m.fname = "a.txt"; m.fsize = 1; m.fid = "f"; m.fport = 1
         m.peek = "p"; m.yt = "dQw4w9WgXcQ"; m.snd = Data([2]); m.sname = "s.m4a"
+        m.target = "Ali"; m.seat = "s"; m.crew = [RaidMember(name: "Ali", char: "fox", move: "fist", text: "x")]; m.score = [1, 2]
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(m)) as! [String: Any]
+        // baskın alanları (target, seat, crew, score) eklendi: eski sürümler bilmez, yalnız aynı derlemeler arasında gider
         XCTAssertEqual(Set(json.keys), ["v", "t", "from", "id", "act", "text", "delay", "dur", "reason", "char", "move", "gif", "img",
-                                        "fname", "fsize", "fid", "fport", "peek", "yt", "snd", "sname", "ver"])
+                                        "fname", "fsize", "fid", "fport", "peek", "yt", "snd", "sname", "ver", "target", "seat", "crew", "score"])
+        let member = try XCTUnwrap((json["crew"] as? [[String: Any]])?.first)
+        XCTAssertEqual(Set(member.keys), ["name", "char", "move", "text"])
         XCTAssertEqual(json["v"] as? Int, 1)
     }
 

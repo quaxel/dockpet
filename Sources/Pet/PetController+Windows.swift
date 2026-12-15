@@ -9,7 +9,7 @@ extension PetController: WindowGamesHost {
     var headHeight: CGFloat { svgHeight(charFX().top) }
     var midHeight: CGFloat { svgHeight(400) }
     var visiting: Bool { outgoing != nil }
-    var hasGuest: Bool { guest != nil }
+    var hasGuest: Bool { guest != nil || visits.raid != nil }
     var hasBomb: Bool { bombGame.holding }
     var winInterrupted: Bool { state.dragging || mood.sleeping || state.act != nil || temper.rageStart != nil || menuIsOpen || state.airborne }
     var openGestureP: CGFloat? { temper.gestureStart != nil && state.gesture == .open ? state.gestureP : nil }

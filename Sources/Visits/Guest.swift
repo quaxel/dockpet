@@ -47,7 +47,7 @@ final class Guest {
     let shakeOnly: Bool               // yumruk yalnız sallanır (ev sahibi ayıp hareketleri kapatmış)
 
     init(act: VisitAction, from: String, text: String, hostX: CGFloat, ground: CGFloat, screen: CGRect, delay: Double,
-         char: CharKind = .fallback, shakeOnly: Bool = false, gift: VisitGift? = nil, now: CFTimeInterval = CACurrentMediaTime()) {
+         char: CharKind = .fallback, shakeOnly: Bool = false, gift: VisitGift? = nil, side: CGFloat? = nil, now: CFTimeInterval = CACurrentMediaTime()) {
         s.charOverride = char
         self.shakeOnly = shakeOnly
         self.gift = gift
@@ -61,7 +61,7 @@ final class Guest {
         let roomL = hostX - screen.minX, roomR = screen.maxX - hostX
         var d: CGFloat = roomL > roomR ? -1 : 1                     // geniş taraftan gelir
         if act == .tantrum || (act == .fist && min(roomL, roomR) > w) { d = -d }         // yumrukta dar taraftan: ev sahibi geniş tarafa uçsun
-        dir = d
+        dir = side ?? d                                             // baskıncı: dizildiği yandan
         edgeX = dir < 0 ? screen.minX - w * 0.6 : screen.maxX + w * 0.6
         targetX = act == .tantrum ? max(screen.minX + 55 * gSize, min(screen.maxX - 55 * gSize, hostX + dir * w * 0.62)) : hostX + dir * w * 0.62
         let dist = abs(targetX - edgeX)

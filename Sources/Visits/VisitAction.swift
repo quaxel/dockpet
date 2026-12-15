@@ -26,6 +26,8 @@ func visitBuildProblem(from: String?, to: String?) -> String? {
         : "DockPet'in eski sürümde (\(f), karşıdaki \(t)). Güncelleme 30 dakika içinde kendiliğinden gelir"
 }
 let kVisitPort: UInt16 = 47474
+/// Yola çıkan karakter bu kadar bekler (sn): kart küçülerek kapanırken (closeVisit) koşarsa koşu takılıyor, kapanınca çıkar
+let kVisitWindUp: Double = 0.22
 /// Öfke nöbetinin süresi (sn)
 let kTantrum: Double = 2.6
 /// Sarılırken merkezler arası (1x pt): gövdeler birbirine değer

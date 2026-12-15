@@ -27,7 +27,7 @@ extension PetController: MoodHost {
             || dropModel.busy != nil || chatModel.busy || (pendingYouTube.map { now < $0.until } ?? false)
     }
     var mouseOnPet: Bool { petFrame.contains(NSEvent.mouseLocation) }
-    var sleepBlocked: Bool { guest != nil || bombGame.holding }
+    var sleepBlocked: Bool { guest != nil || visits.raid != nil || bombGame.holding }
     var walking: Bool { state.walking }
     var lowBattery: Bool { reactions.lowBattery }
     var sleepShown: CGFloat { get { state.sleep } set { state.sleep = newValue } }

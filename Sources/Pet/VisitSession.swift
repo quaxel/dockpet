@@ -31,6 +31,9 @@ enum VisitCue: Equatable {
     case home(NSPoint)                          // evine (bu konuma) vardı
     case lateGift(VisitGift, from: String)      // KLIPY GIF'i misafir hareketine başladıktan sonra geldi: ev sahibinin başının üstünde
     case guestLeft                              // misafir gitti
+    case raidInvite                             // baskın daveti geldi: davet kartı açılır (içeriği `inviteModel`'de)
+    case raidInviteClosed                       // davet kartı kapanır (katılıp yola çıktı, vazgeçti, iptal ya da süresi doldu)
+    case raidOver                               // baskıncılar gitti: tabela ve tıklama pencereleri kalkar
 }
 
 /// Ziyaretin karakterden istedikleri: yeri, durumu ve görsel etkiler. `PetController` sağlar
@@ -50,6 +53,8 @@ protocol VisitHost: AnyObject {
     func visitCue(_ c: VisitCue, now: CFTimeInterval)
     /// Misafirin bir karesi: `t` yola çıkışından beri geçen süre; `waiting`: ev sahibi evde değil, yanında bekliyor
     func guestTick(_ gu: Guest, t: Double, waiting: Bool, dt: CGFloat, now: CFTimeInterval)
+    /// Baskının bir karesi: `t` baskıncıların ekrana girmeye başlamasından beri geçen süre
+    func raidTick(_ r: Raid, t: Double, dt: CGFloat, now: CFTimeInterval)
 }
 
 /// Ziyaret oturumu. Giden: seçili Mac'e ne gönderileceği, karşıdan "tamam" beklenmesi, ekrandan çıkış, yolda kalma ve dönüş.
@@ -61,7 +66,7 @@ final class VisitSession {
     let net: VisitLink
     let model = VisitModel()
     private let defaults: UserDefaults
-    private let clock: () -> CFTimeInterval
+    let clock: () -> CFTimeInterval
     /// KLIPY GIF'ini indirir (gelen ziyaret)
     var loadGIF: (URL, @escaping (Data?) -> Void) -> Void = { Klipy.load($0, done: $1) }
     /// Gönderilen KLIPY GIF'inin paylaşıldığını bildirir (slug, arama)
@@ -100,6 +105,24 @@ final class VisitSession {
     /// Misafirlerin lazerle yazdığı yazılar (tıklanınca silinir; en eskisi `kMaxLaserMarks`'ta kalkar)
     var laserPanels: [NSPanel] = []
 
+    // Baskın (akışı VisitSession+Raid.swift'te)
+    /// Hedef: ekrandaki baskın; nil: baskın yok
+    var raid: Raid?
+    /// Davetli: gelen davet (kurucunun adresi, davetin anahtarı, süresi, katıldı mı)
+    struct RaidInvite {
+        let id: String, organizer: String, target: String, reply: NWEndpoint, seat: String, expires: CFTimeInterval
+        var joined = false
+    }
+    var invite: RaidInvite?
+    let inviteModel = RaidInviteModel()
+    /// Kurucu ya da katılan: yola çıkılan baskın (sonucu bekler); kurucu sonucu katılanlara iletir
+    var wentRaid: (id: String, target: String, relay: [NWEndpoint])?
+    /// Baskının sonucu: karakter eve dönünce söyler
+    var raidResult: String?
+    /// Hedef: baskıncılara tıklamayı yakalayan küçük pencereler; davetli: davet kartı (ev sahibi kurar ve kaldırır)
+    var raidHitPanels: [NSPanel] = []
+    var invitePanel: NSPanel?
+
     init(net: VisitLink = VisitNet(), defaults: UserDefaults = .standard, clock: @escaping () -> CFTimeInterval = CACurrentMediaTime) {
         self.net = net
         self.defaults = defaults
@@ -124,14 +147,8 @@ final class VisitSession {
         }
         if let why = peer.buildProblem { model.status = (why, true); return }
         h.visitCue(.leave, now: clock())
-        let f = h.petFrame
-        let (scr, openL, openR) = h.visitScreen(for: f)
-        let near: CGFloat = (f.midX - scr.minX) < (scr.maxX - f.midX) ? -1 : 1
-        let dir: CGFloat = openL == openR ? near : (openL ? 1 : -1)          // yanında başka ekran olan kenardan değil, dış kenardan çıkar
-        let dist = dir < 0 ? f.maxX - scr.minX + 4 : scr.maxX - f.minX + 4
-        let speed = max(360 * max(0.6, gSize), dist / 2.2)
-        let exitT = Double(dist / speed)
-        let windUp = 0.22                                                   // kart küçülerek kapanırken (closeVisit) koşarsa koşu takılıyor: kapanınca çıkar
+        let (dir, speed, exitT, scr) = exitPlan(h)
+        let windUp = kVisitWindUp
         let text = VisitNames.clean(model.text, max: 60)
         let image = model.image, file = model.file, yt = model.youtube
         let msg = VisitMsg(t: "visit", from: VisitNames.me, id: UUID().uuidString, act: act.fallback.rawValue,
@@ -180,10 +197,34 @@ final class VisitSession {
         }
     }
 
-    /// Her kare: kendi karakterinin gidişi ve dönüşü (`f`: karakterin penceresi), sonra misafirin zaman çizelgesi
+    /// Karakterin yola çıkışı: yanında başka ekran olmayan en yakın kenar, hızı, ekrandan çıkma süresi ve ekranı
+    private func exitPlan(_ h: VisitHost) -> (dir: CGFloat, speed: CGFloat, exitT: Double, screen: CGRect) {
+        let f = h.petFrame
+        let (scr, openL, openR) = h.visitScreen(for: f)
+        let near: CGFloat = (f.midX - scr.minX) < (scr.maxX - f.midX) ? -1 : 1
+        let dir: CGFloat = openL == openR ? near : (openL ? 1 : -1)          // yanında başka ekran olan kenardan değil, dış kenardan çıkar
+        let dist = dir < 0 ? f.maxX - scr.minX + 4 : scr.maxX - f.minX + 4
+        let speed = max(360 * max(0.6, gSize), dist / 2.2)
+        return (dir, speed, Double(dist / speed), scr)
+    }
+
+    /// Ziyaret mesajı gitmeden kendi karakterini yola çıkarır (baskın): kart kapanır, en yakın kenardan koşarak çıkar,
+    /// `dur` sn yolda kalır, döner. Evde değilse ya da sürükleniyorsa gitmez
+    func goAway(dur: Double, to who: String) {
+        guard let h = host, outgoing == nil, !h.dragging else { return }
+        let now = clock()
+        h.visitCue(.leave, now: now)
+        let (dir, speed, exitT, scr) = exitPlan(h)
+        h.visitCue(.setOff, now: now)
+        outgoing = Outgoing(phase: 0, dir: dir, homeX: h.petFrame.minX, speed: speed, awayUntil: now + kVisitWindUp + exitT + dur, to: who,
+                            screen: scr, leaveBy: now + kVisitWindUp + exitT + 1, start: now + kVisitWindUp)
+    }
+
+    /// Her kare: kendi karakterinin gidişi ve dönüşü (`f`: karakterin penceresi), sonra misafirin ve baskının zaman çizelgesi
     func update(now: CFTimeInterval, dt: CGFloat, f: inout NSRect) {
         updateOutgoing(now: now, dt: dt, f: &f)
         updateGuest(now: now, dt: dt)
+        updateRaids(now: now, dt: dt)
     }
 
     private func updateOutgoing(now: CFTimeInterval, dt: CGFloat, f: inout NSRect) {
@@ -211,6 +252,7 @@ final class VisitSession {
                 f.origin.x = o.homeX
                 outgoing = nil
                 host?.visitCue(.home(f.origin), now: now)
+                if let r = raidResult { raidResult = nil; host?.infoFlash(r, 0xFFB547, now + 3.4) }    // baskından döndü: sonucu söyler
                 return
             }
         }
@@ -224,6 +266,7 @@ final class VisitSession {
     func receive(_ m: VisitMsg, host addr: NWEndpoint.Host? = nil) -> VisitMsg {
         guard let h = host else { return VisitMsg(t: "no", reason: "Kapalı") }
         let now = clock()
+        if m.v == 1, m.t.hasPrefix("raid") { return receiveRaid(m, host: addr) }
         guard m.v == 1, m.t == "visit", let (resolved, visitor) = resolveVisit(m) else {
             return VisitMsg(t: "no", reason: "Anlaşılmayan istek")
         }
@@ -234,6 +277,7 @@ final class VisitSession {
         if let why = visitBuildProblem(from: m.ver, to: kVisitBuild) { return VisitMsg(t: "no", reason: why) }
         guard !blocked.contains(from) else { return VisitMsg(t: "no", reason: "Seni engellemiş 🚫") }
         guard guest == nil else { return VisitMsg(t: "no", reason: "Şu an başka bir misafiri var, birazdan dene") }
+        guard raid == nil else { return VisitMsg(t: "no", reason: "Şu an baskın altında 😵 birazdan dene") }
         if act == .bomb && h.hasBomb { return VisitMsg(t: "no", reason: "Elinde zaten bomba var 💣") }
         if act != .bomb, let last = lastVisitFrom[from], now - last < 8 { return VisitMsg(t: "no", reason: "Biraz bekle, daha yeni geldin 😅") }
         var image: VisitImage?
@@ -267,10 +311,7 @@ final class VisitSession {
         if shakeOnly { act = .fist }
         lastVisitFrom = lastVisitFrom.filter { now - $0.value < 8 }
         lastVisitFrom[from] = now
-        var recent = model.recent.filter { $0 != from }
-        recent.insert(from, at: 0)
-        model.recent = Array(recent.prefix(5))
-        defaults.set(model.recent, forKey: "visitRecent")
+        noteRecent(from)
 
         let f = h.petFrame
         let homeMidX = outgoing.map { $0.homeX + f.width / 2 } ?? f.midX
@@ -307,6 +348,14 @@ final class VisitSession {
             return
         }
         host?.guestTick(gu, t: t, waiting: waiting, dt: dt, now: now)
+    }
+
+    /// Son gelenler: en yenisi başta, en fazla 5 (buradan engellenebilir)
+    func noteRecent(_ from: String) {
+        var recent = model.recent.filter { $0 != from }
+        recent.insert(from, at: 0)
+        model.recent = Array(recent.prefix(5))
+        defaults.set(model.recent, forKey: "visitRecent")
     }
 
     // MARK: Panel

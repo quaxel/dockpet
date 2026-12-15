@@ -28,6 +28,12 @@ struct VisitMsg: Codable {
     var snd: Data? = nil          // visit: ses (en fazla 1 MB, JSON'da base64; büyüğü gönderirken AAC'ye sıkıştırılır); alanda bir kez kendiliğinden çalar
     var sname: String? = nil      // visit: sesin dosya adı
     var ver: String? = kVisitBuild // gönderenin derlemesi; bu derlemenin kurduğu her mesajda var, eski sürümlerden gelende nil. visit: farklıysa ret
+    // Baskın (id: baskının kimliği). raidInvite: kurucu → davetli · raidJoin/raidLeave: davetli → kurucu · raid: kurucu → hedef ·
+    // raidGo/raidCancel: kurucu → davetli · raidEnd: hedef → kurucu → katılanlar. Cevap almak için fport (adres bağlantıdan)
+    var target: String? = nil     // raidInvite/raidGo/raidEnd: hedefin adı
+    var seat: String? = nil       // raidInvite/raidJoin/raidLeave: davetin anahtarı
+    var crew: [RaidMember]? = nil // raid: baskıncılar (ilki kurucu)
+    var score: [Int]? = nil       // raidEnd: [vuruş, fırlatma]
 }
 
 /// Ziyaretle giden ses. Alırken yeniden doğrulanır: AVAudioPlayer açabilmeli.

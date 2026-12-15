@@ -201,6 +201,12 @@ final class PetController: NSObject {
         visitModel.onAddIP = { [weak self] in self?.visits.addIP() }
         visitModel.onRemoveIP = { [weak self] ip in self?.visits.net.removeManual(ip) }
         visitModel.onBlock = { [weak self] n in self?.visits.toggleBlock(n) }
+        visitModel.onRaid = { [weak self] in self?.visits.openRaid() }
+        visitModel.onRaidBack = { [weak self] in self?.visits.cancelRaid() }
+        visitModel.onRaidPick = { [weak self] id in self?.visits.toggleRaidPick(id) }
+        visitModel.onRaidMove = { [weak self] a in self?.visits.setRaidMove(a) }
+        visitModel.onRaidInvite = { [weak self] in self?.visits.sendRaidInvites() }
+        visitModel.onRaidStart = { [weak self] in self?.visits.startRaid() }
         visits.net.onPeers = { [weak self] peers in
             self?.visits.peersChanged(peers)
             self?.dropModel.peers = peers

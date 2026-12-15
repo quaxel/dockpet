@@ -74,6 +74,8 @@ final class PetState {
     var tickle: CGFloat = 0        // ziyaret: burnun önünde sallanan tilki kuyruğu
     var tickleSide: CGFloat = 1
     var guest: GuestDraw?          // başka Mac'ten gelen misafir zombi (tam ekran katmanında)
+    var raiders: [GuestDraw] = []  // baskıncılar (tam ekran katmanında)
+    var raidHUD: RaidHUD?          // baskının tabelası: puan ve kalan süre
     var wideOrigin: CGPoint = .zero // tam ekran katmanının ekran konumu
     var balloons: [Balloon] = []    // balon patlatma: yükselen balonlar (tam ekran katmanında)
     var balloonHUD: BalloonHUD?     // balon patlatma: süre, sayı, rekor
