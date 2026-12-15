@@ -104,7 +104,7 @@ extension PetController {
         if spilling { showFxLayer() }
         if fxShown {
             if state.fx.isEmpty && state.guest == nil && state.raiders.isEmpty && state.raidHUD == nil && !spilling && !state.particles.contains(where: \.wide) && !state.bodyInFx
-                && state.balloons.isEmpty && state.balloonHUD == nil {
+                && state.balloons.isEmpty && state.balloonHUD == nil && state.watchBadge == nil {
                 if let i = fxIdleSince { if now - i > 0.5 { hideFxLayer() } } else { fxIdleSince = now }
             } else {
                 fxIdleSince = nil

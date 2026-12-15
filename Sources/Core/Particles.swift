@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - Parçacıklar
 
-struct Particle {
-    enum Kind { case mote, bubble, dust, drool, spark, sweat, zzz, shot }
+struct Particle: Codable {
+    enum Kind: Codable { case mote, bubble, dust, drool, spark, sweat, zzz, shot }
     var kind: Kind
     var p: CGPoint            // ekran (global) koordinatı, y yukarı
     var v: CGVector
@@ -38,8 +38,8 @@ struct PetRandom: RandomNumberGenerator {
 var gRandom = PetRandom()
 
 /// Tam ekran katmanındaki büyük efektler (ekran koordinatı, y yukarı)
-struct ScreenFx {
-    enum Kind { case vignette, hearts, boom }
+struct ScreenFx: Codable {
+    enum Kind: Codable { case vignette, hearts, boom }
     var kind: Kind
     var p: CGPoint
     var age: CGFloat = 0

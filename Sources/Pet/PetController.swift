@@ -86,7 +86,13 @@ final class PetController: NSObject {
     // öfke, el hareketleri
     let temper: AngerEngine
     // ziyaret: gidiş, gelen misafir, son gelenler, engellenenler
-    let visits = VisitSession()
+    let visits: VisitSession
+    // izleme: hedefte bilet ve kareler, izleyende köşedeki pencere
+    let watch: WatchHub
+    let watchModel = WatchModel()
+    let watchCloser = WatchCloser()
+    var watchPanel: NSPanel?
+    var watchCloseWork: DispatchWorkItem?
     let bombGame = BombGame()
     // oyunlar paneli ve basketbol (pota, top: üç pencere)
     let gamesModel = GamesModel()
@@ -114,6 +120,9 @@ final class PetController: NSObject {
     override init() {
         temper = AngerEngine(mood: mood)
         quirks = QuirkPlayer(mood: mood)
+        let net = VisitNet()
+        visits = VisitSession(net: net)
+        watch = WatchHub(link: net)
         body = PetBody(state: state)
         reactions = Reactions(mood: mood)
         effects = !UserDefaults.standard.bool(forKey: "effectsOff")
@@ -179,6 +188,8 @@ final class PetController: NSObject {
         }
         HotkeyCenter.shared.onFire = { [weak self] in self?.runHotkey($0) }
         settings.onVisitors = { [weak self] in self?.visits.visitorsOn.toggle(); self?.syncSettings() }
+        settings.onWatchAllow = { [weak self] in self?.watch.allowed.toggle(); self?.syncSettings() }
+        settings.onWatchAuto = { [weak self] in self?.watch.autoOpen.toggle(); self?.syncSettings() }
         windows.host = self
         settings.onWindows = { [weak self] in self?.windows.on.toggle(); self?.syncSettings() }
         settings.onWindowPush = { [weak self] in
@@ -193,6 +204,8 @@ final class PetController: NSObject {
             self.syncSettings()
         }
         visits.host = self
+        visits.watch = watch
+        watch.host = self
         visitModel.onSend = { [weak self] in self?.sendVisit($0) }
         visitModel.onClose = { [weak self] in self?.closeVisit() }
         visitModel.onPickImage = { [weak self] in self?.pickVisitImage() }

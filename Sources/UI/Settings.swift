@@ -14,6 +14,8 @@ final class SettingsModel: ObservableObject {
     @Published var react = true
     @Published var rude = true
     @Published var visitors = true
+    @Published var watchAllow = true
+    @Published var watchAuto = true
     @Published var windows = false
     @Published var voice = false
     @Published var windowPush = false
@@ -41,6 +43,8 @@ final class SettingsModel: ObservableObject {
     var onRude: () -> Void = {}
     var onVoice: () -> Void = {}
     var onVisitors: () -> Void = {}
+    var onWatchAllow: () -> Void = {}
+    var onWatchAuto: () -> Void = {}
     var onWindows: () -> Void = {}
     var onWindowPush: () -> Void = {}
     var onHotkeyRecord: (HotkeyAction) -> Void = { _ in }
@@ -203,15 +207,19 @@ struct SettingsView: View {
                       isOn: m.voice, index: 5, shown: m.shown, action: m.onVoice)
             ToggleRow(icon: "figure.walk.arrival", title: "Ziyaretçi kabul et", subtitle: "Ağdaki arkadaşlar gelebilir",
                       isOn: m.visitors, index: 6, shown: m.shown, action: m.onVisitors)
+            ToggleRow(icon: "tv", title: "Ziyaretlerim izlenebilsin", subtitle: "Gelen kendi Mac'inden izler",
+                      isOn: m.watchAllow, index: 7, shown: m.shown, action: m.onWatchAllow)
+            ToggleRow(icon: "pip", title: "Gittiğim yeri izle", subtitle: "Köşede canlı pencere açılır",
+                      isOn: m.watchAuto, index: 8, shown: m.shown, action: m.onWatchAuto)
             ToggleRow(icon: "macwindow", title: "Pencerelerle oynasın", subtitle: "Yaslanır, saklanır, iter",
-                      isOn: m.windows, index: 7, shown: m.shown, action: m.onWindows)
+                      isOn: m.windows, index: 9, shown: m.shown, action: m.onWindows)
             ToggleRow(icon: "hand.raised.fingers.spread.fill", title: "Pencereleri gerçekten itsin",
                       subtitle: m.axTrusted ? "Erişilebilirlik izni var" : "Erişilebilirlik izni ister",
-                      isOn: m.windowPush && m.axTrusted, index: 8, shown: m.shown, action: m.onWindowPush)
+                      isOn: m.windowPush && m.axTrusted, index: 10, shown: m.shown, action: m.onWindowPush)
             ToggleRow(icon: "sunrise.fill", title: "Açılışta başlat", subtitle: "Bilgisayar açılınca gelir",
-                      isOn: m.autostart, index: 9, shown: m.shown, action: m.onAutostart)
+                      isOn: m.autostart, index: 11, shown: m.shown, action: m.onAutostart)
             ToggleRow(icon: "chart.bar.fill", title: "Kullanım istatistiği", subtitle: "Anonim, ad ve metin gitmez",
-                      isOn: m.stats, index: 10, shown: m.shown, action: m.onStats)
+                      isOn: m.stats, index: 12, shown: m.shown, action: m.onStats)
             UpdateRow(m: m)
         }
     }

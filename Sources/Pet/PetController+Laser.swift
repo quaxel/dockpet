@@ -80,6 +80,7 @@ extension PetController {
         np.setFrame(frame, display: false)
         np.orderFrontRegardless()
         visits.laserPanels.append(np)
+        visits.laserMarks[ObjectIdentifier(np)] = lz
     }
 
     /// `erased`: kullanıcı tıklayıp sildi (karakter sevinir)
@@ -87,6 +88,7 @@ extension PetController {
         np.orderOut(nil)
         np.contentView = nil
         visits.laserPanels.removeAll { $0 === np }
+        visits.laserMarks[ObjectIdentifier(np)] = nil
         if erased && outgoing == nil && !state.dragging { flash = ("Tertemiz! 🧽", 0x8FD3FF, CACurrentMediaTime() + 1.6) }
     }
 }

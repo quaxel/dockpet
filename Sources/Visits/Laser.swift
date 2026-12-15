@@ -59,6 +59,7 @@ func laserPlace(_ size: CGSize, area: CGRect, floor: CGFloat, taken: [CGRect], r
 /// Kalem harfleri sırayla, hepsinde aynı hızla dolaşır (boşluklar ve şekli olmayan emojiler atlanır)
 struct LaserGlyphs {
     let words: String
+    let fontSize: CGFloat
     let size: CGSize
     let letters: [Path]
     /// Her harfin bittiği yer: toplam yol uzunluğunun oranı (0 … 1, artan)
@@ -68,6 +69,7 @@ struct LaserGlyphs {
 
     init(_ words: String, fontSize: CGFloat) {
         self.words = words
+        self.fontSize = fontSize
         let font = CTFontCreateWithName("Noteworthy-Light" as CFString, fontSize, nil)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [.font: font]))
         var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
@@ -242,7 +244,7 @@ struct LaserTextView: View {
 // MARK: Işın
 
 /// Misafirin gözlerinden çıkan ışın (ekran koordinatı, y yukarı): gözler, kalemin ucu, güç (0 … 1)
-struct LaserBeam {
+struct LaserBeam: Codable {
     var eyes: [CGPoint]
     var to: CGPoint
     var power: CGFloat

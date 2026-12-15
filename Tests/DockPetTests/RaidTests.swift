@@ -298,6 +298,47 @@ final class RaidTests: XCTestCase {
         XCTAssertTrue(host.flashes.contains(report), "eve dönünce söyler")
     }
 
+    /// Hedef baskını kabul ederken bilet verir; kurucu bileti ve hedefin adresini katılanlara iletir, hepsi izler
+    func testTheRaidIsWatchedByTheOrganizerAndTheCrew() throws {
+        let link = FakeWatchLink()
+        visits.watch = WatchHub(link: link, defaults: defaults, clock: { [unowned self] in t })
+        let plan = openWithInvites([ayse.id])
+        let inv = net.of("raidInvite")
+        inv[0].reply(VisitMsg(t: "ack"))
+        XCTAssertEqual(visits.receive(VisitMsg(t: "raidJoin", from: "Ayşe", id: plan.id, act: "slap", char: "fox", seat: inv[0].msg.seat)).t, "ack")
+        visits.startRaid()
+        try XCTUnwrap(net.of("raid").first).reply(VisitMsg(t: "ack", dur: 30, watch: "bilet"))
+        let go = try XCTUnwrap(net.of("raidGo").first)
+        XCTAssertEqual(go.msg.watch, "bilet")
+        XCTAssertEqual(go.msg.waddr, "10.0.0.2:\(kVisitPort)")
+        XCTAssertEqual(link.streams.map(\.ep), [ali.endpoint], "kurucu da izler")
+        XCTAssertEqual(link.streams.first?.ticket, "bilet")
+    }
+
+    func testARaiderWatchesThroughTheForwardedTicket() {
+        let link = FakeWatchLink()
+        visits.watch = WatchHub(link: link, defaults: defaults, clock: { [unowned self] in t })
+        _ = visits.receive(VisitMsg(t: "raidInvite", from: "Mustafa", id: "r1", fport: 50000, target: "Ali", seat: "s1"), host: "10.0.0.9")
+        visits.joinRaid()
+        net.of("raidJoin")[0].reply(VisitMsg(t: "ack"))
+        _ = visits.receive(VisitMsg(t: "raidGo", id: "r1", dur: 25, target: "Ali", watch: "bilet", waddr: "127.0.0.1:47474"), host: "10.0.0.9")
+        XCTAssertEqual(link.streams.map(\.ep), [.hostPort(host: "10.0.0.9", port: 47474)], "hedef kurucunun kendi Mac'i: kurucunun adresi")
+        XCTAssertEqual(link.streams.first?.ticket, "bilet")
+    }
+
+    func testTheRaidTargetHandsOutATicketUntilTheRaidEnds() throws {
+        let link = FakeWatchLink()
+        visits.watch = WatchHub(link: link, defaults: defaults, clock: { [unowned self] in t })
+        let ack = visits.receive(raidMsg(crew(["Ayşe", "Can"])), host: "10.0.0.9")
+        let ticket = try XCTUnwrap(ack.watch)
+        XCTAssertTrue(link.onWatch(ticket))
+        let limit = t + 120
+        while visits.raid != nil && t < limit { run(dt) }
+        XCTAssertNil(visits.raid)
+        run(kWatchGrace + 0.1)
+        XCTAssertEqual(link.ended, [ticket])
+    }
+
     func testOrganizerLimitsAndCancels() {
         visits.peersChanged([ali, ayse, can, me, RaidTests.peer("d", "D", "10.0.0.5"), RaidTests.peer("e", "E", "10.0.0.6")])
         let plan = openWithInvites(["b", "c", "self", "d", "e"])

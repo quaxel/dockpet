@@ -37,6 +37,8 @@ extension PetController {
         if settings.rude != temper.rudeOn { settings.rude = temper.rudeOn }
         if settings.voice != voiceOn { settings.voice = voiceOn }
         if settings.visitors != visits.visitorsOn { settings.visitors = visits.visitorsOn }
+        if settings.watchAllow != watch.allowed { settings.watchAllow = watch.allowed }
+        if settings.watchAuto != watch.autoOpen { settings.watchAuto = watch.autoOpen }
         if settings.windows != windows.on { settings.windows = windows.on }
         if settings.windowPush != windows.pushReal { settings.windowPush = windows.pushReal }
         let trusted = AXIsProcessTrusted()
@@ -58,6 +60,7 @@ extension PetController {
         var snap: [String: AnyHashable] = [
             "hidden": petHidden, "walk": walkMode, "effects": effects, "size": (Double(gSize) * 100).rounded() / 100, "mood": mood.on,
             "react": reactions.on, "rude": temper.rudeOn, "voice": voiceOn, "visitors": visits.visitorsOn,
+            "watch_allow": watch.allowed, "watch_auto": watch.autoOpen,
             "windows": windows.on, "window_push": windows.pushReal && trusted, "autostart": auto, "clipboard": clipStore.enabled,
             "claude_hooks": hooks, "claude_cli": claude.ready, "agy": AgyCLI.shared.path != nil, "ytdlp": AgyCLI.shared.ytdlp != nil, "klipy": Klipy.key != nil,
             "hotkeys_off": hc.off.count, "hotkeys_custom": hc.combos.filter { $0.value != $0.key.defaultCombo }.count,

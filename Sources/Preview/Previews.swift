@@ -637,6 +637,84 @@ func renderPreviews(to dir: String) {
             Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox, y: -oy)
         }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
     }
+    // izleme: katılanın köşedeki penceresi. Baskında kamera havadaki ev sahibini ve baskıncıları tutar; ziyarette misafir
+    // lazerle yazıyor, ev sahibi kaleme bakıp söyleniyor. Hedefte sağ üstte "izliyor" rozeti
+    for (name, raid) in [("watch_raid", true), ("watch_visit", false)] {
+        gSize = 1
+        gRandom = PetRandom(name)
+        let scr = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let host = PetState()
+        let ground = 74 - kFootPad                                          // ayaklar Dock'un üstünde (PetBody.ground)
+        host.origin = pt(640, raid ? 260 : ground)
+        host.mouth = 1.25
+        var lasers: [WatchLaser] = []
+        if raid {
+            host.airborne = true; host.spin = -38; host.slapMark = 1; host.slapSide = 1
+            host.look = CGPoint(x: 0.3, y: -0.6)
+            func raider(_ k: CharKind, x: CGFloat, side: CGFloat, lift: CGFloat = 0) -> PetState {
+                let s = PetState()
+                s.charOverride = k
+                s.origin = pt(x - kWinW / 2, ground + lift)
+                s.facing = -side
+                s.mouth = 1.15; s.anger = 0.75
+                s.look = CGPoint(x: -side * 0.6, y: -0.7)
+                return s
+            }
+            let fox = raider(.fox, x: 640 + kWinW / 2 + 150, side: 1, lift: 150)
+            fox.gesture = .fist; fox.gestureSide = -1; fox.gestureP = 0.257
+            let blob = raider(.blob, x: 640 + kWinW / 2 - 190, side: -1)
+            blob.gesture = .open; blob.gestureSide = 1; blob.gestureP = 0.16
+            let aira = raider(.aira, x: 640 + kWinW / 2 + 380, side: 1)
+            aira.squint = 0.55
+            let afx = charFX(.aira)
+            let eyes = afx.eyes.map { petWorld(aira, $0.x + aira.look.x * 10, $0.y + aira.look.y * 10) }
+            host.raiders = [GuestDraw(s: fox, name: "Mustafa", text: "", showText: false),
+                            GuestDraw(s: blob, name: "Zeynep", text: "", showText: false),
+                            GuestDraw(s: aira, name: "Mert", text: "", showText: false,
+                                      beam: LaserBeam(eyes: eyes, to: pt(640 + kWinW / 2, 400), power: 1))]
+            host.particles = (0..<10).map { i in
+                Particle(kind: .spark, p: pt(760 + CGFloat(i % 5) * 18, 380 + CGFloat(i / 5) * 22), v: .zero, age: 0.2, life: 0.6,
+                         size: 4, color: 0xFFB547, wide: true)
+            }
+            host.raidHUD = RaidHUD(hits: 11, flings: 4, left: 9, at: pt(756, 970))
+        } else {
+            let gs = PetState()
+            gs.charOverride = .fox
+            gs.origin = pt(640 - kWinW * 0.62, ground)
+            gs.squint = 0.55; gs.mouth = 1.08; gs.facing = 1
+            let lg = LaserGlyphs(kLaserDefault, fontSize: 64)
+            let write = laserWriteTime(kLaserDefault), e = write * 0.6
+            let lz = GuestLaser(glyphs: lg, origin: pt(380, 420), write: write)
+            let pen = lz.screenPoint(lg.pen(CGFloat(e / write)))
+            let fx = charFX(.fox)
+            let mid = petWorld(gs, (fx.eyes[0].x + fx.eyes[1].x) / 2, (fx.eyes[0].y + fx.eyes[1].y) / 2)
+            let d = max(1, hypot(pen.x - mid.x, pen.y - mid.y))
+            gs.look = CGPoint(x: 0.9 * (pen.x - mid.x) / d, y: -0.9 * (pen.y - mid.y) / d)
+            host.look = CGPoint(x: -0.6, y: -0.8)
+            let eyes = fx.eyes.map { petWorld(gs, $0.x + gs.look.x * 10, $0.y + gs.look.y * 10) }
+            host.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false, beam: LaserBeam(eyes: eyes, to: pen, power: 1))
+            lasers = [WatchLaser(words: lg.words, font: lg.fontSize, origin: lz.origin, e: e, write: write)]
+        }
+        let f = WatchFrame(t: 1, size: 1, screen: scr, floor: 74, char: .zombie, away: false, pet: host, lasers: lasers,
+                           hint: raid ? "Ay! 💥" : "Ekranıma yazı yazdı! 😤", hintColor: raid ? 0xFFB547 : 0xFF8A4A)
+        let m = WatchModel()
+        m.reset(title: "Ali'nin ekranı")
+        m.push(f, now: 0)
+        savePNG(WatchView(m: m).frame(width: 480, height: 300), scale: 2, to: dir, name)
+    }
+    do {
+        gRandom = PetRandom("watch_badge")
+        let w: CGFloat = 520, h: CGFloat = 120
+        let s = PetState()
+        s.wideOrigin = .zero
+        s.watchBadge = WatchBadge(n: 2, at: pt(w - 16, h - 12))
+        let m = WatchModel()
+        m.reset(title: "Ali'nin ekranı")
+        savePNG(HStack(spacing: 0) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: s) }.frame(width: w, height: h).background(Color(white: 0.82))
+            WatchView(m: m).frame(width: 192, height: 120)                                  // bağlanırken
+        }, scale: 2, to: dir, "watch_badge")
+    }
     do {
         // baskın: kurucunun planı (davetten önce), lobisi (davetlerden sonra) ve davetlinin kartı (katılmadan, katıldıktan sonra)
         let port = NWEndpoint.Port(rawValue: kVisitPort)!

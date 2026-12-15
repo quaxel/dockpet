@@ -56,7 +56,7 @@ func drawHeldBomb(_ g: GraphicsContext, t: Double, s: PetState, palms: [CGAffine
 }
 
 /// Ziyarette misafirin getirdiği nesne (tam ekran katmanında; p ekran koordinatı: kutunun tabanı / pastanın merkezi)
-struct VisitProp {
+struct VisitProp: Codable {
     /// Nesnenin kimliği; çizimi sahibinin dosyasında (`CharacterDef.props`)
     struct Kind: Hashable {
         let rawValue: String

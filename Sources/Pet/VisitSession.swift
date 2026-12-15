@@ -104,6 +104,13 @@ final class VisitSession {
     var notePanels: [NSPanel] = []
     /// Misafirlerin lazerle yazdığı yazılar (tıklanınca silinir; en eskisi `kMaxLaserMarks`'ta kalkar)
     var laserPanels: [NSPanel] = []
+    /// Lazer yazılarının şekli ve başlangıcı (izleyene giden karede yeniden kurulur); anahtar: paneli
+    var laserMarks: [ObjectIdentifier: GuestLaser] = [:]
+
+    /// İzleme (WatchHub): hedef olunca bilet verir, katılınca karşıyı izler
+    var watch: WatchHub?
+    /// Hedef: ekrandaki ziyaretin ya da baskının izleme bileti (bitince kısa bir süre sonra kapanır)
+    var watchTicket: String?
 
     // Baskın (akışı VisitSession+Raid.swift'te)
     /// Hedef: ekrandaki baskın; nil: baskın yok
@@ -181,6 +188,7 @@ final class VisitSession {
                 self.host?.visitCue(.bombPassed, now: now)
                 self.host?.infoFlash("Kurtuldum! 😅 Bomba \(who) tarafında", 0x9BE04A, now + 2.4)
             }
+            if let t = r.watch { self.watch?.view(peer.endpoint, ticket: t, title: watchTitle(peer.isSelf ? "Bu Mac" : peer.name)) }
             guard let h = self.host, self.outgoing == nil, !h.dragging else { return }
             self.model.status = ("Yola çıktı: \(who) 🏃", false)
             if let slug = image?.slug { self.shareGIF(slug, image?.query ?? "") }
@@ -225,6 +233,18 @@ final class VisitSession {
         updateOutgoing(now: now, dt: dt, f: &f)
         updateGuest(now: now, dt: dt)
         updateRaids(now: now, dt: dt)
+        if let t = watchTicket, guest == nil, raid == nil {             // bitti: sonuç biraz görünsün, sonra akış kapanır
+            watchTicket = nil
+            watch?.finish(t, at: now + kWatchGrace)
+        }
+        watch?.update(now: now)
+    }
+
+    /// Hedef: kabul edilen ziyaretin ya da baskının izleme bileti (`dur` sonra ve bitince kapanır)
+    func issueWatch(dur: Double, now: CFTimeInterval) -> String? {
+        if let t = watchTicket { watch?.finish(t, at: now) }
+        watchTicket = watch?.issue(until: now + dur + kWatchGrace)
+        return watchTicket
     }
 
     private func updateOutgoing(now: CFTimeInterval, dt: CGFloat, f: inout NSRect) {
@@ -330,7 +350,7 @@ final class VisitSession {
                 self.host?.visitCue(.lateGift(.image(im), from: from), now: self.clock())
             }
         }
-        return VisitMsg(t: "ack", dur: g.total + 0.3)
+        return VisitMsg(t: "ack", dur: g.total + 0.3, watch: issueWatch(dur: g.total + 0.3, now: now))
     }
 
     /// Misafirin zaman çizelgesi: gönderenin karakteri ekranından çıkınca yola çıkar; ev sahibi başka ziyarete gitmişse

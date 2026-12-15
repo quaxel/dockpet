@@ -34,6 +34,9 @@ struct VisitMsg: Codable {
     var seat: String? = nil       // raidInvite/raidJoin/raidLeave: davetin anahtarı
     var crew: [RaidMember]? = nil // raid: baskıncılar (ilki kurucu)
     var score: [Int]? = nil       // raidEnd: [vuruş, fırlatma]
+    // İzleme: hedef ziyareti ya da baskını kabul ederken bilet verir; bileti getiren "watch" bağlantısına kareler akar
+    var watch: String? = nil      // ack (ziyaret, baskın): izleme bileti · raidGo: kurucunun aktardığı bilet · watch: istenen bilet
+    var waddr: String? = nil      // raidGo: hedefin adresi ("ip:port" ya da "@Bonjour adı")
 }
 
 /// Ziyaretle giden ses. Alırken yeniden doğrulanır: AVAudioPlayer açabilmeli.
@@ -319,6 +322,10 @@ final class VisitNet {
     private var gate = VisitGate(max: kVisitServeMax)
     var onPeers: ([VisitPeer]) -> Void = { _ in }
     var onVisit: (VisitMsg, NWEndpoint.Host?) -> VisitMsg = { _, _ in VisitMsg(t: "no", reason: "Kapalı") }
+    var onWatch: (String) -> Bool = { _ in false }
+    /// Bilete bağlı izleyenler. `busy`: önceki kare henüz gitmedi (yetişemeyene kare atlanır)
+    private final class Viewer { let c: NWConnection; var busy = false; init(_ c: NWConnection) { self.c = c } }
+    private var viewersOf: [String: [Viewer]] = [:]
     /// Karşıya teklif edilen dosyalar: anahtar → dosya. Yalnız bu anahtarla, 30 dk içinde istenebilir.
     private var offers: [String: (url: URL, size: Int64, until: Date)] = [:]
     private var listener: NWListener?
@@ -397,7 +404,8 @@ final class VisitNet {
     }
 
     // gelen bağlantı: tek satır oku, cevapla, kapat
-    private func serve(_ c: NWConnection) {
+    /// Gelen bağlantı: bir satır mesaj okur, cevap yazar; "get" ve "watch" açık kalır (testler loopback dinleyiciden verir)
+    func serve(_ c: NWConnection) {
         guard gate.enter() else { c.cancel(); return }
         final class Flag { var streaming = false, left = false }
         let flag = Flag()
@@ -411,11 +419,43 @@ final class VisitNet {
         readLine(c) { [weak self] data in
             guard let self, let data, let msg = try? JSONDecoder().decode(VisitMsg.self, from: data) else { c.cancel(); return }
             if msg.t == "get" { flag.streaming = true; self.stream(c, id: msg.fid ?? ""); return }
+            if msg.t == "watch" {
+                guard let t = msg.watch, self.onWatch(t) else { self.write(c, VisitMsg(t: "no", reason: "İzlenemiyor")) { c.cancel() }; return }
+                flag.streaming = true
+                if !flag.left { flag.left = true; self.gate.leave() }               // uzun sürer: sınırı biletin izleyen sayısı tutar
+                self.addViewer(c, ticket: t)
+                return
+            }
             var host: NWEndpoint.Host?
             if case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint { host = h }
             self.write(c, self.onVisit(msg, host)) { c.cancel() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if !flag.streaming { c.cancel() } }   // resimli ziyaret yavaş ağda birkaç sn sürebilir
+    }
+
+    private func addViewer(_ c: NWConnection, ticket: String) {
+        let v = Viewer(c)
+        viewersOf[ticket, default: []].append(v)
+        c.stateUpdateHandler = { [weak self, weak v] st in
+            switch st {
+            case .cancelled, .failed: if let v { self?.dropViewer(v, ticket: ticket) }
+            default: break
+            }
+        }
+        v.busy = true
+        write(c, VisitMsg(t: "ack")) { [weak v] in v?.busy = false }
+        // izleyen kapatınca bağlantı biter: okuma bunu yakalar
+        func drain() {
+            c.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, done, err in
+                if done || err != nil { c.cancel() } else { drain() }
+            }
+        }
+        drain()
+    }
+
+    private func dropViewer(_ v: Viewer, ticket: String) {
+        viewersOf[ticket]?.removeAll { $0 === v }
+        if viewersOf[ticket]?.isEmpty == true { viewersOf[ticket] = nil }
     }
 
     /// Dosyayı teklif eder; karşıya gidecek anahtarı döner
@@ -542,5 +582,102 @@ final class VisitNet {
             self?.readLine(c) { d in finish(d.flatMap { try? JSONDecoder().decode(VisitMsg.self, from: $0) }) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(nil) }
+    }
+}
+
+
+extension VisitNet: WatchLink {
+    @discardableResult func broadcast(_ packet: Data, ticket: String) -> Int {
+        var n = 0
+        for v in viewersOf[ticket] ?? [] where !v.busy {
+            v.busy = true
+            n += 1
+            v.c.send(content: packet, completion: .contentProcessed { [weak v] e in
+                if e != nil { v?.c.cancel() } else { v?.busy = false }
+            })
+        }
+        return n
+    }
+
+    func viewers(_ ticket: String) -> Int { viewersOf[ticket]?.count ?? 0 }
+
+    func endWatch(_ ticket: String) {
+        for v in viewersOf[ticket] ?? [] { v.c.send(content: nil, isComplete: true, completion: .contentProcessed { [c = v.c] _ in c.cancel() }) }
+        viewersOf[ticket] = nil
+    }
+
+    func watch(_ ep: NWEndpoint, ticket: String, onFrame: @escaping (Data) -> Void, onEnd: @escaping (String?) -> Void) -> WatchStream {
+        let s = VisitWatchStream(NWConnection(to: ep, using: .tcp), onFrame: onFrame, onEnd: onEnd)
+        s.start(VisitMsg(t: "watch", watch: ticket))
+        return s
+    }
+}
+
+/// İzleyenin bağlantısı: bilet satırını yazar, cevabı ve kareleri `WatchStreamReader` ile okur. 6 sn kare gelmezse koptu sayılır
+final class VisitWatchStream: WatchStream {
+    private let c: NWConnection
+    private var reader = WatchStreamReader()
+    private var finished = false, last = Date(), started = false
+    private let onFrame: (Data) -> Void
+    private let onEnd: (String?) -> Void
+
+    init(_ c: NWConnection, onFrame: @escaping (Data) -> Void, onEnd: @escaping (String?) -> Void) {
+        self.c = c
+        self.onFrame = onFrame
+        self.onEnd = onEnd
+    }
+
+    func start(_ m: VisitMsg) {
+        c.stateUpdateHandler = { [weak self] st in
+            switch st {
+            case .failed, .waiting: self?.finish("Karşıya bağlanamadım 😕")
+            default: break
+            }
+        }
+        c.start(queue: .main)
+        guard var line = try? VisitNet.encoder.encode(m) else { finish("Bağlanamadım"); return }
+        line.append(10)
+        c.send(content: line, completion: .contentProcessed { [weak self] e in if e != nil { self?.finish("Karşıya bağlanamadım 😕") } })
+        receive()
+        watchdog()
+    }
+
+    func cancel() {
+        finished = true
+        c.cancel()
+    }
+
+    deinit { c.cancel() }
+
+    private func finish(_ why: String?) {
+        guard !finished else { return }
+        finished = true
+        c.cancel()
+        onEnd(why)
+    }
+
+    private func watchdog() {
+        guard !finished else { return }
+        if Date().timeIntervalSince(last) > (started ? 6 : 8) { finish(started ? "Bağlantı koptu 😕" : "Karşıya bağlanamadım 😕"); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watchdog() }
+    }
+
+    private func receive() {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, done, err in
+            guard let self, !self.finished else { return }
+            if let d, !d.isEmpty {
+                self.last = Date()
+                for item in self.reader.feed(d) {
+                    switch item {
+                    case .accepted: self.started = true
+                    case .frame(let f): self.onFrame(f)
+                    case .refused(let why): self.finish(why ?? "İzlenemiyor"); return
+                    case .broken: self.finish("Bağlantı bozuldu"); return
+                    }
+                }
+            }
+            if done || err != nil { self.finish(self.started ? nil : "Karşıya bağlanamadım 😕"); return }
+            self.receive()
+        }
     }
 }

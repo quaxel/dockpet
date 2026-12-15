@@ -98,9 +98,12 @@ extension VisitSession {
             for s in plan.seats where s.state == .waiting {
                 self.net.send(VisitMsg(t: "raidCancel", id: plan.id, reason: "Baskın sensiz başladı"), to: s.endpoint, timeout: 2) { _ in }
             }
+            let waddr = r.watch == nil ? nil : watchAddress(plan.target.endpoint)
             for s in joined {
-                self.net.send(VisitMsg(t: "raidGo", id: plan.id, dur: dur, target: plan.targetName), to: s.endpoint, timeout: 2.5) { _ in }
+                self.net.send(VisitMsg(t: "raidGo", id: plan.id, dur: dur, target: plan.targetName, watch: waddr == nil ? nil : r.watch, waddr: waddr),
+                              to: s.endpoint, timeout: 2.5) { _ in }
             }
+            if let t = r.watch { self.watch?.view(plan.target.endpoint, ticket: t, title: watchTitle(plan.target.isSelf ? "Bu Mac" : plan.targetName)) }
             self.model.raid = nil
             self.model.text = ""
             self.model.status = ("Baskın başladı: \(crew.count) kişi ⚔️", false)
@@ -215,6 +218,7 @@ extension VisitSession {
                 goAway(dur: dur, to: inv.target)
                 host?.infoFlash("Baskına! ⚔️", 0xFF8A4A, now + 2)
             }
+            if let t = m.watch, let a = m.waddr, let ep = watchEndpoint(a, via: addr) { watch?.view(ep, ticket: t, title: watchTitle(inv.target)) }
             return ack
         case "raidCancel":
             guard let inv = invite, inv.id == id else { return ack }
@@ -318,6 +322,6 @@ extension VisitSession {
         raid = r
         for mb in members.reversed() { noteRecent(mb.name) }                 // engellenebilsinler
         Analytics.track("raid_in", ["n": raiders.count])
-        return VisitMsg(t: "ack", dur: r.total + 0.3)
+        return VisitMsg(t: "ack", dur: r.total + 0.3, watch: issueWatch(dur: r.total + 0.3, now: now))
     }
 }

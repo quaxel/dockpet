@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Misafir zombinin çizimi için (tam ekran katmanı okur)
-struct GuestDraw {
+struct GuestDraw: Codable {
     let s: PetState
     let name: String
     let text: String

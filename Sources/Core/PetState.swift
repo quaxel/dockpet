@@ -77,6 +77,7 @@ final class PetState {
     var guest: GuestDraw?          // başka Mac'ten gelen misafir zombi (tam ekran katmanında)
     var raiders: [GuestDraw] = []  // baskıncılar (tam ekran katmanında)
     var raidHUD: RaidHUD?          // baskının tabelası: puan ve kalan süre
+    var watchBadge: WatchBadge?    // ziyareti ya da baskını kendi Mac'inden izleyenler (tam ekran katmanında)
     var wideOrigin: CGPoint = .zero // tam ekran katmanının ekran konumu
     var balloons: [Balloon] = []    // balon patlatma: yükselen balonlar (tam ekran katmanında)
     var balloonHUD: BalloonHUD?     // balon patlatma: süre, sayı, rekor

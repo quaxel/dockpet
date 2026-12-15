@@ -38,7 +38,7 @@ final class CompatibilityTests: XCTestCase {
                 keys.insert(String(text[Range(m.range(at: 1), in: text)!]))
             }
         }
-        XCTAssertEqual(keys, ["autoStartOff", "balloonBest", "character", "claudeModel", "clipOff", "drawsBackground", "effectsOff", "hotkeys", "hotkeysOff", "juggleBest", "klipyCustomer", "klipyKey", "moodOff", "petSize", "petX", "reactOff", "rem.\\(k.rawValue).min", "rem.\\(k.rawValue).on", "rem.water.count.", "rudeOff", "settingsTab", "statsID", "statsOff", "typingBest", "visitBlocked", "visitManual", "visitRecent", "visitorsOff", "voiceOn", "walkMode", "windowPush", "windowsOn"])
+        XCTAssertEqual(keys, ["autoStartOff", "balloonBest", "character", "claudeModel", "clipOff", "drawsBackground", "effectsOff", "hotkeys", "hotkeysOff", "juggleBest", "klipyCustomer", "klipyKey", "moodOff", "petSize", "petX", "reactOff", "rem.\\(k.rawValue).min", "rem.\\(k.rawValue).on", "rem.water.count.", "rudeOff", "settingsTab", "statsID", "statsOff", "typingBest", "visitBlocked", "visitManual", "visitRecent", "visitorsOff", "voiceOn", "walkMode", "watchAllow", "watchAuto", "windowPush", "windowsOn"])
     }
 
     /// Mesaj biçimi (v1): alan adları eski sürümlerle aynı kalmalı
@@ -47,10 +47,13 @@ final class CompatibilityTests: XCTestCase {
         m.gif = "https://static.klipy.com/x.gif"; m.img = Data([1]); m.fname = "a.txt"; m.fsize = 1; m.fid = "f"; m.fport = 1
         m.peek = "p"; m.yt = "dQw4w9WgXcQ"; m.snd = Data([2]); m.sname = "s.m4a"
         m.target = "Ali"; m.seat = "s"; m.crew = [RaidMember(name: "Ali", char: "fox", move: "fist", text: "x")]; m.score = [1, 2]
+        m.watch = "bilet"; m.waddr = "10.0.0.2:47474"
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(m)) as! [String: Any]
-        // baskın alanları (target, seat, crew, score) eklendi: eski sürümler bilmez, yalnız aynı derlemeler arasında gider
+        // baskın alanları (target, seat, crew, score) ve izleme alanları (watch, waddr) eklendi: eski sürümler bilmez,
+        // yalnız aynı derlemeler arasında gider
         XCTAssertEqual(Set(json.keys), ["v", "t", "from", "id", "act", "text", "delay", "dur", "reason", "char", "move", "gif", "img",
-                                        "fname", "fsize", "fid", "fport", "peek", "yt", "snd", "sname", "ver", "target", "seat", "crew", "score"])
+                                        "fname", "fsize", "fid", "fport", "peek", "yt", "snd", "sname", "ver", "target", "seat", "crew", "score",
+                                        "watch", "waddr"])
         let member = try XCTUnwrap((json["crew"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(member.keys), ["name", "char", "move", "text"])
         XCTAssertEqual(json["v"] as? Int, 1)

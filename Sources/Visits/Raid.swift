@@ -277,7 +277,7 @@ final class Raid {
 }
 
 /// Savunmanın ekrandaki tabelası (tam ekran katmanı çizer): puan ve kalan süre, ya da başta/sonda büyük yazı
-struct RaidHUD {
+struct RaidHUD: Codable {
     var hits: Int
     var flings: Int
     var left: Double

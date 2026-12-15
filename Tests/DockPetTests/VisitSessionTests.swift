@@ -288,6 +288,46 @@ final class VisitSessionTests: XCTestCase {
         XCTAssertEqual(receive(visit()).t, "ack", "aynı derleme; reddedilenler bekleme süresine sayılmaz")
     }
 
+    // MARK: İzleme
+
+    /// Hedef ziyareti kabul ederken bilet verir; ziyaret bitince akış biraz sonra kapanır. Ayar kapalıysa bilet yok
+    func testTheVisitAckCarriesAWatchTicketUntilTheVisitEnds() throws {
+        let link = FakeWatchLink()
+        visits.watch = WatchHub(link: link, defaults: defaults, clock: { [unowned self] in t })
+        let ack = receive(visit())
+        let ticket = try XCTUnwrap(ack.watch)
+        XCTAssertTrue(link.onWatch(ticket))
+        guestLeaves()
+        XCTAssertTrue(link.ended.isEmpty, "sonuç biraz görünsün")
+        run(kWatchGrace + 0.1)
+        XCTAssertEqual(link.ended, [ticket])
+        XCTAssertFalse(link.onWatch(ticket))
+
+        visits.watch?.allowed = false
+        t += 10
+        XCTAssertNil(receive(visit(from: "Ayşe")).watch)
+    }
+
+    /// Ziyaretçi bileti alınca karşıyı izler (kendi Mac'ine giden test ziyareti de)
+    func testTheVisitorWatchesThroughTheTicketInTheAck() {
+        let link = FakeWatchLink()
+        visits.watch = WatchHub(link: link, defaults: defaults, clock: { [unowned self] in t })
+        visits.peersChanged([ali])
+        visits.send(.wave)
+        net.reply?(VisitMsg(t: "ack", dur: 5, watch: "bilet"))
+        XCTAssertEqual(link.streams.map(\.ticket), ["bilet"])
+        XCTAssertEqual(link.streams.first?.ep, ali.endpoint)
+        while visits.outgoing != nil { run(dt) }
+        visits.peersChanged([me])
+        visits.model.selected = me.id
+        visits.send(.wave)
+        net.reply?(VisitMsg(t: "ack", dur: 5))
+        XCTAssertEqual(link.streams.count, 1, "biletsiz cevap: karşı izletmiyor ya da eski sürüm")
+        visits.send(.wave)
+        net.reply?(VisitMsg(t: "ack", dur: 5, watch: "kendi"))
+        XCTAssertEqual(link.streams.last?.ep, me.endpoint)
+    }
+
     // MARK: Giden ziyaret
 
     /// Bonjour'da farklı sürüm duyurana gidilmez: ağa bir şey gitmez, durum satırı nedenini söyler. IP ile eklenende karşı denetler
