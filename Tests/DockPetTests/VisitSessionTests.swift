@@ -386,7 +386,7 @@ final class VisitSessionTests: XCTestCase {
         XCTAssertEqual(s.msg.delay ?? 0, 0.22 + 1144 / 520, accuracy: 1e-6, "karşıdaki misafir, bu karakter ekrandan çıkınca yola çıkar")
         XCTAssertEqual(s.to, ali.endpoint)
         XCTAssertEqual(s.timeout, 2.5)
-        XCTAssertNil(s.msg.img); XCTAssertNil(s.msg.gif); XCTAssertNil(s.msg.fname); XCTAssertNil(s.msg.fid); XCTAssertNil(s.msg.snd); XCTAssertNil(s.msg.yt)
+        XCTAssertNil(s.msg.img); XCTAssertNil(s.msg.gif); XCTAssertNil(s.msg.fname); XCTAssertNil(s.msg.fid); XCTAssertNil(s.msg.snd); XCTAssertNil(s.msg.yt); XCTAssertNil(s.msg.sp)
         XCTAssertTrue(visits.model.sending)
         XCTAssertEqual(visits.model.status?.text, "Ali'nin Mac'i bağlanıyor…")
         XCTAssertEqual(host.cues, [.leave])
@@ -436,6 +436,23 @@ final class VisitSessionTests: XCTestCase {
         XCTAssertEqual(receive(visit("boo", move: "laserText", text: String(repeating: "a", count: 50))).t, "ack")
         g = try XCTUnwrap(visits.guest)
         XCTAssertEqual(g.actT, laserActTime(String(repeating: "a", count: kLaserMaxLetters)), accuracy: 1e-9, "ağdan gelen uzun söz kesilir")
+    }
+
+    /// Spotify'dan yalnız bağlantı gider: başlık ve kapak gönderenin ek satırı içindir, alan onları Spotify'ın oynatıcısından görür
+    func testSpotifyGiftCarriesOnlyTheLink() throws {
+        visits.peersChanged([ali])
+        var l = try XCTUnwrap(SpotifyLink(wire: "track/4cOdK2wGLETKBW3PvgPWqT"))
+        l.title = "Gece Yolu"
+        l.cover = URL(string: "https://i.scdn.co/image/kapak")
+        visits.model.spotify = l
+        XCTAssertTrue(visits.model.hasAttachment)
+        visits.send(.gift)
+        let m = try XCTUnwrap(net.sent.last?.msg)
+        XCTAssertEqual(m.sp, "track/4cOdK2wGLETKBW3PvgPWqT")
+        XCTAssertNil(m.yt); XCTAssertNil(m.img); XCTAssertNil(m.text)
+        XCTAssertEqual(net.sent.last?.timeout, 2.5)
+        ack()
+        XCTAssertFalse(visits.model.hasAttachment, "götürülen şarkı alanda kalmaz")
     }
 
     func testGiftsTravelWithTheVisit() throws {

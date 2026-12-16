@@ -45,14 +45,14 @@ final class CompatibilityTests: XCTestCase {
     func testVisitMessageFieldNames() throws {
         var m = VisitMsg(t: "visit", from: "Ali", id: "1", act: "dance", text: "selam", delay: 1, dur: 3, reason: "r", char: "haydo", move: "tantrum")
         m.gif = "https://static.klipy.com/x.gif"; m.img = Data([1]); m.fname = "a.txt"; m.fsize = 1; m.fid = "f"; m.fport = 1
-        m.peek = "p"; m.yt = "dQw4w9WgXcQ"; m.snd = Data([2]); m.sname = "s.m4a"
+        m.peek = "p"; m.yt = "dQw4w9WgXcQ"; m.sp = "track/4cOdK2wGLETKBW3PvgPWqT"; m.snd = Data([2]); m.sname = "s.m4a"
         m.target = "Ali"; m.seat = "s"; m.crew = [RaidMember(name: "Ali", char: "fox", move: "fist", text: "x")]; m.score = [1, 2]
         m.watch = "bilet"; m.waddr = "10.0.0.2:47474"
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(m)) as! [String: Any]
         // baskın alanları (target, seat, crew, score) ve izleme alanları (watch, waddr) eklendi: eski sürümler bilmez,
-        // yalnız aynı derlemeler arasında gider
+        // yalnız aynı derlemeler arasında gider. Spotify (sp) de öyle: ziyaret yalnız aynı derlemeler arasında olur
         XCTAssertEqual(Set(json.keys), ["v", "t", "from", "id", "act", "text", "delay", "dur", "reason", "char", "move", "gif", "img",
-                                        "fname", "fsize", "fid", "fport", "peek", "yt", "snd", "sname", "ver", "target", "seat", "crew", "score",
+                                        "fname", "fsize", "fid", "fport", "peek", "yt", "sp", "snd", "sname", "ver", "target", "seat", "crew", "score",
                                         "watch", "waddr"])
         let member = try XCTUnwrap((json["crew"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(member.keys), ["name", "char", "move", "text"])

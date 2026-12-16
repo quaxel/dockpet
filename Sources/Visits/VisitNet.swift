@@ -25,6 +25,7 @@ struct VisitMsg: Codable {
     var fport: UInt16? = nil      // visit: gönderenin dinlediği port (adres bağlantının geldiği yerden alınır)
     var peek: String? = nil       // visit: metin dosyasının ilk 250 karakteri
     var yt: String? = nil         // visit: YouTube video kimliği (11 karakter); alan gömülü oynatıcıda açar
+    var sp: String? = nil         // visit: Spotify bağlantısı, "tür/kimlik" (SpotifyLink.wire); alan gömülü oynatıcıda açar
     var snd: Data? = nil          // visit: ses (en fazla 1 MB, JSON'da base64; büyüğü gönderirken AAC'ye sıkıştırılır); alanda bir kez kendiliğinden çalar
     var sname: String? = nil      // visit: sesin dosya adı
     var ver: String? = kVisitBuild // gönderenin derlemesi; bu derlemenin kurduğu her mesajda var, eski sürümlerden gelende nil. visit: farklıysa ret
@@ -139,9 +140,9 @@ struct VisitFile: Equatable {
     }
 }
 
-/// Karşıya bırakılan hediye: resim/GIF, dosya ya da YouTube videosu
+/// Karşıya bırakılan hediye: resim/GIF, dosya, ses, YouTube videosu ya da Spotify bağlantısı
 enum VisitGift: Equatable {
-    case image(VisitImage), file(VisitFile), youtube(String), audio(VisitAudio)
+    case image(VisitImage), file(VisitFile), youtube(String), audio(VisitAudio), spotify(SpotifyLink)
     /// İstatistikteki adı
     var kind: String {
         switch self {
@@ -149,6 +150,24 @@ enum VisitGift: Equatable {
         case .file: return "file"
         case .youtube: return "youtube"
         case .audio: return "audio"
+        case .spotify: return "spotify"
+        }
+    }
+    /// Gelince çıkan bildirimde: "Ali bir şarkı getirdi"
+    var noun: String {
+        switch self {
+        case .image: return "bir resim"
+        case .file: return "bir dosya"
+        case .youtube: return "bir video"
+        case .audio: return "bir ses"
+        case .spotify(let l): return "bir " + l.noun.lowercased(with: Locale(identifier: "tr"))
+        }
+    }
+    /// Kartta web oynatıcısı var: kart döndürülmez (döndürülmüş web görünümü tıklamaları kaçırır), ↗ sayfayı açar
+    var isWeb: Bool {
+        switch self {
+        case .youtube, .spotify: return true
+        default: return false
         }
     }
     /// Yalnızca YouTube'un 11 karakterlik video kimliği (ağdan gelen değer bununla denetlenir)

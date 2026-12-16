@@ -153,8 +153,9 @@ enum DockPetApp {
         }
         if let i = args.firstIndex(of: "--visit"), i + 1 < args.count {
             let text = i + 2 < args.count ? args[i + 2] : ""
+            let link = i + 3 < args.count ? "|" + args[i + 3] : ""     // DockPet --visit gift "" <YouTube ya da Spotify bağlantısı>
             DistributedNotificationCenter.default().postNotificationName(Notification.Name("local.dockpet.mood"), object: nil,
-                                                                         userInfo: ["kind": "visit:" + args[i + 1] + "|" + text], deliverImmediately: true)
+                                                                         userInfo: ["kind": "visit:" + args[i + 1] + "|" + text + link], deliverImmediately: true)
             return
         }
         if let i = args.firstIndex(of: "--hotkey"), i + 1 < args.count {

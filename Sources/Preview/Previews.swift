@@ -789,6 +789,9 @@ func renderPreviews(to dir: String) {
                           ("visit_note_long", AnyView(NoteView(text: "Öğle yemeğine çıkıyoruz, sen de gel; aşağıda bekliyoruz 🍕", from: "Zeynep", onClose: {}))),
                           ("visit_file", AnyView(VisitView(m: { let e = VisitModel(); e.shown = true; e.peers = vm.peers; e.selected = "a"
                               e.file = VisitFile(name: "rapor.pdf", size: 48_000); return e }()).frame(height: visitWindowSize().height))),
+                          ("visit_spotify", AnyView(VisitView(m: { let e = VisitModel(); e.shown = true; e.peers = vm.peers; e.selected = "a"
+                              e.spotify = SpotifyLink(wire: "track/4cOdK2wGLETKBW3PvgPWqT"); e.spotify?.title = "Gece Yolu"; return e }())
+                              .frame(height: visitWindowSize().height))),
                           ("visit_gift_file", AnyView(GiftView(gift: .file(VisitFile(name: "rapor.pdf", size: 48_000)), from: "Ali", dl: GiftDownload(),
                                                                onOpen: {}, onSave: {}, onClose: {}))),
                           ("visit_gift_txt", AnyView(GiftView(gift: .file(VisitFile(name: "notlar.txt", size: 1_200,

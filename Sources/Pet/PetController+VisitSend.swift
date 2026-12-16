@@ -87,6 +87,7 @@ extension PetController {
             host.model = visitModel
             host.onImage = { [weak self] d, n in self?.attachImage(d, name: n) }
             host.onFile = { [weak self] u in self?.attachFile(u) }
+            host.onLink = { [weak self] s in self?.attachLink(s) ?? false }
             return host
         }) else { return }
         // ⌘V: panoda resim (dosya, veri ya da resim bağlantısı) varsa eklenir; yoksa yazı metin kutusuna normal yapıştırılır
@@ -190,22 +191,48 @@ extension PetController {
         }
     }
 
-    /// Panodaki YouTube bağlantısının video kimliği
-    func youtubeID(_ pb: NSPasteboard) -> String? {
-        pb.string(forType: .string).flatMap(YouTube.url(in:)).flatMap { VisitGift.youtubeID(SummaryCache.key($0)) }
-    }
-
-    /// Panodan resim ekler. GIF bağlantısı önce indirilir (tarayıcı panoya yalnız ilk kareyi koyar, animasyon kaybolur).
-    /// `strict` (⌘V): yalnızca resim olduğu belli şeyler; aksi halde false döner, yazı normal yapıştırılır
-    func pasteVisitImage(strict: Bool) -> Bool {
-        let pb = NSPasteboard.general
-        if let id = youtubeID(pb), visitIsOpen {
+    /// Metindeki YouTube ya da Spotify bağlantısını ek yapar (pano, sürükleme). Kısa Spotify bağlantısı önce asıl adrese açılır
+    func attachLink(_ text: String) -> Bool {
+        guard visitIsOpen else { return false }
+        if let id = YouTube.url(in: text).flatMap({ VisitGift.youtubeID(SummaryCache.key($0)) }) {
             visitModel.clearAttachment()
             visitModel.youtube = id
             visitModel.status = nil
             brainV -= 140
             return true
         }
+        if let l = SpotifyLink.find(in: text) { attachSpotify(l); return true }
+        guard let short = SpotifyLink.shortLink(in: text) else { return false }
+        visitModel.clearAttachment()
+        let job = UUID()
+        visitModel.attachJob = job                                    // bu arada başka ek seçilirse açılan bağlantı onu ezmez
+        visitModel.status = ("Spotify bağlantısı açılıyor…", false)
+        Task { @MainActor [weak self] in
+            let l = await SpotifyLink.resolve(short)
+            guard let self, self.visitModel.attachJob == job else { return }
+            if let l { self.attachSpotify(l) } else { self.visitModel.status = ("Spotify bağlantısını açamadım 😕", true) }
+        }
+        return true
+    }
+
+    /// Spotify eki: hemen eklenir, başlık ve kapak gelince ek satırına yazılır
+    func attachSpotify(_ l: SpotifyLink) {
+        visitModel.clearAttachment()
+        visitModel.spotify = l
+        visitModel.status = nil
+        brainV -= 140
+        Task { @MainActor [weak self] in
+            guard let info = await SpotifyLink.info(l), let self, self.visitModel.spotify?.wire == l.wire else { return }
+            self.visitModel.spotify?.title = info.title
+            self.visitModel.spotify?.cover = info.cover
+        }
+    }
+
+    /// Panodan resim ekler. GIF bağlantısı önce indirilir (tarayıcı panoya yalnız ilk kareyi koyar, animasyon kaybolur).
+    /// `strict` (⌘V): yalnızca resim olduğu belli şeyler; aksi halde false döner, yazı normal yapıştırılır
+    func pasteVisitImage(strict: Bool) -> Bool {
+        let pb = NSPasteboard.general
+        if let s = pb.string(forType: .string), attachLink(s) { return true }
         if let u = VisitHostView.otherFile(pb) { attachFile(u); return true }
         let web = VisitImage.webURL(pb, imageOnly: strict)
         if let (d, n) = VisitImage.read(pb, webGIF: web?.pathExtension.lowercased() == "gif" ? web : nil) {
@@ -316,6 +343,8 @@ extension PetController {
             DispatchQueue.main.async(execute: play)                    // bir kez kendiliğinden çalar
         case .youtube(let id):
             onSave = { NSWorkspace.shared.open(URL(string: "https://www.youtube.com/watch?v=\(id)")!) }   // ⬇︎ yerine: YouTube'da aç
+        case .spotify(let l):
+            onSave = { l.open() }                                      // ⬇︎ yerine: Spotify'da aç (şarkının tamamı)
         }
         let open = onOpen, save = onSave
         let view = GiftView(gift: gift, from: from, dl: dl,
@@ -340,8 +369,7 @@ extension PetController {
         gp.setFrameOrigin(NSPoint(x: round(x), y: round(y)))
         gp.orderFrontRegardless()
         visits.giftPanel = gp
-        let what = { if case .file = gift { return "bir dosya" } else if case .youtube = gift { return "bir video" } else if case .audio = gift { return "bir ses" } else { return "bir resim" } }()
-        infoFlash("\(from) \(what) getirdi 🎁", 0xB49CFF, CACurrentMediaTime() + 2.6)
+        infoFlash("\(from) \(gift.noun) getirdi 🎁", 0xB49CFF, CACurrentMediaTime() + 2.6)
     }
 
     /// Misafirin mesajı: yapışkan not olarak bırakılır, ✕ ile kapanana kadar kalır. Hediye de geldiyse polaroidin köşesine yapışır

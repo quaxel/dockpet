@@ -248,6 +248,42 @@ final class VisitHardeningTests: XCTestCase {
         }
     }
 
+    /// Spotify'ın her paylaşım biçimi aynı bağlantıya düşer; ağdan yalnız "tür/kimlik" gelir ve kalıba uymayan reddedilir
+    func testSpotifyLinksAreReadFromEveryShareFormAndCheckedOnArrival() throws {
+        let id = "4cOdK2wGLETKBW3PvgPWqT"
+        for s in ["https://open.spotify.com/track/\(id)?si=abc123", "https://open.spotify.com/intl-tr/track/\(id)",
+                  "https://open.spotify.com/embed/track/\(id)?utm_source=oembed", "Dinle: open.spotify.com/track/\(id).", "spotify:track:\(id)"] {
+            XCTAssertEqual(SpotifyLink.find(in: s)?.wire, "track/\(id)", s)
+        }
+        XCTAssertEqual(SpotifyLink.find(in: "https://open.spotify.com/user/ali/playlist/37i9dQZF1DXcBWIGoYBM5M")?.wire,
+                       "playlist/37i9dQZF1DXcBWIGoYBM5M", "eski kullanıcı listesi adresi")
+        for s in ["https://open.spotify.com.evil.com/track/\(id)", "https://example.com/open.spotify.com/track/\(id)",
+                  "https://open.spotify.com/track/\(id)x", "https://open.spotify.com/track/abc", "https://open.spotify.com/user/\(id)",
+                  "spotify:track:\(id)x", "spotify:user:\(id)"] {
+            XCTAssertNil(SpotifyLink.find(in: s), s)
+        }
+        XCTAssertEqual(SpotifyLink.shortLink(in: "bak https://spotify.link/AbCdEf12")?.absoluteString, "https://spotify.link/AbCdEf12")
+        XCTAssertNil(SpotifyLink.shortLink(in: "https://spotify.link.evil.com/AbCdEf12"))
+
+        for k in SpotifyLink.kinds { XCTAssertNotNil(SpotifyLink(wire: "\(k)/\(id)"), k) }
+        let short = String(id.dropLast())
+        let bad: [String] = ["", "track", "track/", "track/\(id)/x", "user/\(id)", "Track/\(id)", "../track/\(id)", "track/\(id)?a=b",
+                             "track/\(short)", "track/\(short)_", "track/\(short)ç", "track/\(id) "]
+        for w in bad {
+            XCTAssertNil(SpotifyLink(wire: w), w)
+        }
+        var m = visit("gift")
+        m.sp = "track/<script>"
+        XCTAssertEqual(receive(m).reply.reason, "Spotify bağlantısı kabul edilmedi")
+        m.sp = "track/\(id)"
+        guard case .spotify(let l)? = receive(m).guest?.gift else { return XCTFail("geçerli bağlantı kabul edilir") }
+        XCTAssertEqual(l.embedURL.absoluteString, "https://open.spotify.com/embed/track/\(id)")
+        XCTAssertEqual(l.appURL.absoluteString, "spotify:track:\(id)")
+        XCTAssertEqual(VisitGift.spotify(l).noun, "bir şarkı")
+        XCTAssertEqual(VisitGift.spotify(try XCTUnwrap(SpotifyLink(wire: "playlist/\(id)"))).noun, "bir çalma listesi")
+        XCTAssertTrue(VisitGift.spotify(l).isWeb, "web oynatıcısı: kart döndürülmez")
+    }
+
     func testAudioLimits() throws {
         let wav = Self.wav(bytes: 800)                                      // 0,1 sn
         let a = try XCTUnwrap(VisitAudio.validate(wav, name: "../../.zshrc"))

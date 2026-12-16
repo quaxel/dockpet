@@ -166,17 +166,18 @@ final class VisitSession {
         let (dir, speed, exitT, scr) = exitPlan(h)
         let windUp = kVisitWindUp
         let text = VisitNames.clean(model.text, max: 60)
-        let image = model.image, file = model.file, yt = model.youtube
+        let image = model.image, file = model.file, yt = model.youtube, sp = model.spotify?.wire
         let msg = VisitMsg(t: "visit", from: VisitNames.me, id: UUID().uuidString, act: act.fallback.rawValue,
                            text: text.isEmpty ? nil : text, delay: peer.isSelf ? 0 : windUp + exitT, char: gChar.rawValue,
                            move: act.fallback == act ? nil : act.rawValue,
                            gif: image?.remote?.absoluteString, img: image?.remote == nil ? image?.data : nil,
                            fname: file?.name, fsize: file?.size, fid: file.flatMap { f in f.url.map { net.offer($0, size: f.size) } },
-                           fport: net.port, peek: file?.peek, yt: yt,
+                           fport: net.port, peek: file?.peek, yt: yt, sp: sp,
                            snd: model.audio?.data, sname: model.audio?.name)
         let carrying = model.hasAttachment
         Analytics.track("visit", ["act": act.rawValue, "self": peer.isSelf, "text": msg.text != nil, "gif": msg.gif != nil,
-                                  "image": msg.img != nil, "file": msg.fname != nil, "youtube": msg.yt != nil, "sound": msg.snd != nil])
+                                  "image": msg.img != nil, "file": msg.fname != nil, "youtube": msg.yt != nil, "spotify": msg.sp != nil,
+                                  "sound": msg.snd != nil])
         let who = peer.isSelf ? "Bu Mac" : peer.name
         model.sending = true
         model.status = (carrying ? "\(who) hediye götürülüyor… 🎁" : "\(who) bağlanıyor…", false)
@@ -335,6 +336,10 @@ final class VisitSession {
         if let s = m.yt {
             guard let id = VisitGift.youtubeID(s) else { return VisitMsg(t: "no", reason: "YouTube bağlantısı kabul edilmedi") }
             gift = .youtube(id)
+        }
+        if let s = m.sp {
+            guard let l = SpotifyLink(wire: s) else { return VisitMsg(t: "no", reason: "Spotify bağlantısı kabul edilmedi") }
+            gift = .spotify(l)
         }
         let shakeOnly = act.rude && !h.rudeOn                      // ev sahibinin kuralı: nah/orta parmak yerine yumruk sallanır
         if shakeOnly { act = .fist }

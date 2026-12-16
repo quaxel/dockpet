@@ -26,8 +26,9 @@ final class VisitModel: ObservableObject {
     @Published var file: VisitFile?                // ya da dosya
     @Published var youtube: String?                // ya da YouTube video kimliği
     @Published var audio: VisitAudio?              // ya da ses
-    var hasAttachment: Bool { image != nil || file != nil || youtube != nil || audio != nil }
-    func clearAttachment() { image = nil; file = nil; youtube = nil; audio = nil; attachJob = nil }   // bekleyen ses sıkıştırması da düşer
+    @Published var spotify: SpotifyLink?           // ya da Spotify bağlantısı
+    var hasAttachment: Bool { image != nil || file != nil || youtube != nil || audio != nil || spotify != nil }
+    func clearAttachment() { image = nil; file = nil; youtube = nil; audio = nil; spotify = nil; attachJob = nil }   // bekleyen ses sıkıştırması da düşer
     @Published var dropTarget = false
     @Published var showGIFs = false               // GIF seçici açık
     let gifs = GifPicker()
@@ -60,19 +61,27 @@ final class VisitHostView: NSHostingView<VisitView> {
     weak var model: VisitModel?
     var onImage: (Data, String) -> Void = { _, _ in }
     var onFile: (URL) -> Void = { _ in }
+    var onLink: (String) -> Bool = { _ in false }              // sürüklenen YouTube ya da Spotify bağlantısı (Spotify uygulamasından şarkı da)
     /// Resim olmayan dosya (Finder panoya/sürüklemeye simgesini de koyar: o resim sanılmasın diye önce bakılır)
     static func otherFile(_ pb: NSPasteboard) -> URL? {
         (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?
             .first { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true }
     }
+    /// Sürüklenen YouTube ya da Spotify bağlantısının metni
+    static func link(_ pb: NSPasteboard) -> String? {
+        let s = (pb.readObjects(forClasses: [NSURL.self]) as? [URL])?.first(where: { !$0.isFileURL })?.absoluteString ?? pb.string(forType: .string)
+        guard let s, YouTube.url(in: s) != nil || SpotifyLink.find(in: s) != nil || SpotifyLink.shortLink(in: s) != nil else { return nil }
+        return s
+    }
     required init(rootView: VisitView) {
         super.init(rootView: rootView)
-        registerForDraggedTypes([.fileURL, .png, .tiff, NSPasteboard.PasteboardType(UTType.gif.identifier),
+        registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff, NSPasteboard.PasteboardType(UTType.gif.identifier),
                                  NSPasteboard.PasteboardType(UTType.jpeg.identifier)])
     }
     @MainActor required dynamic init?(coder: NSCoder) { fatalError() }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard Self.otherFile(sender.draggingPasteboard) != nil || VisitImage.read(sender.draggingPasteboard) != nil else { return [] }
+        let pb = sender.draggingPasteboard
+        guard Self.otherFile(pb) != nil || VisitImage.read(pb) != nil || Self.link(pb) != nil else { return [] }
         model?.dropTarget = true
         return .copy
     }
@@ -81,6 +90,7 @@ final class VisitHostView: NSHostingView<VisitView> {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         model?.dropTarget = false
         if let u = Self.otherFile(sender.draggingPasteboard) { onFile(u); return true }
+        if let s = Self.link(sender.draggingPasteboard), onLink(s) { return true }
         guard let (d, n) = VisitImage.read(sender.draggingPasteboard) else { return false }
         onImage(d, n)
         return true
@@ -132,7 +142,7 @@ struct YouTubeEmbed: NSViewRepresentable {
     func updateNSView(_ v: WKWebView, context: Context) {}
 }
 
-/// Misafirin bıraktığı hediye (resim/GIF, dosya ya da YouTube videosu): hafif eğik polaroid
+/// Misafirin bıraktığı hediye (resim/GIF, dosya, ses, YouTube ya da Spotify): hafif eğik polaroid
 /// Gelen dosyanın indirme durumu (kartta gösterilir)
 final class GiftDownload: ObservableObject {
     @Published var progress: Double?
@@ -157,6 +167,7 @@ struct GiftView: View {
         case .file(let f): return f.peek == nil ? CGSize(width: 170, height: 110) : CGSize(width: 230, height: 170)
         case .youtube: return CGSize(width: 320, height: 180)
         case .audio: return CGSize(width: 170, height: 110)
+        case .spotify: return CGSize(width: 320, height: 152)                  // Spotify'ın küçük oynatıcısının boyu
         }
     }
     @ViewBuilder var content: some View {
@@ -187,6 +198,8 @@ struct GiftView: View {
             .contentShape(Rectangle()).onTapGesture(perform: onOpen).help("İndirilenler'e kaydet")
         case .youtube(let id):
             YouTubeEmbed(id: id)
+        case .spotify(let l):
+            SpotifyEmbed(link: l)
         case .audio(let a):
             VStack(spacing: 5) {
                 Image(systemName: "play.circle.fill").font(.system(size: 40)).foregroundStyle(hex(0x6B5CE7))
@@ -203,7 +216,7 @@ struct GiftView: View {
         VStack(spacing: 7) {
             content
                 .frame(width: w, height: h)
-                .background(Color(white: 0.94))
+                .background({ if case .spotify = gift { return Color.clear } else { return Color(white: 0.94) } }())   // oynatıcının köşesi kendi yuvarlak
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             HStack(spacing: 6) {
                 Text("\(from) getirdi 🎁")
@@ -212,11 +225,12 @@ struct GiftView: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let onSave {
-                    let yt = { if case .youtube = gift { return true } else { return false } }()
+                    let web = gift.isWeb
                     Button(action: onSave) {
-                        Image(systemName: yt ? "arrow.up.forward.circle.fill" : "arrow.down.circle.fill").font(.system(size: 15)).foregroundStyle(hex(0x6B5CE7))
+                        Image(systemName: web ? "arrow.up.forward.circle.fill" : "arrow.down.circle.fill").font(.system(size: 15)).foregroundStyle(hex(0x6B5CE7))
                     }
-                    .buttonStyle(PressStyle()).help(yt ? "YouTube'da aç" : "İndirilenler'e kaydet")
+                    .buttonStyle(PressStyle())
+                    .help({ if case .spotify = gift { return "Spotify'da aç" } else { return web ? "YouTube'da aç" : "İndirilenler'e kaydet" } }())
                 } else if case .image = gift {
                     Text("KLIPY").font(.system(size: 8.5, weight: .heavy, design: .rounded)).foregroundStyle(hex(0x2E2A40, 0.4))
                 }
@@ -230,7 +244,7 @@ struct GiftView: View {
         .padding(9)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white))
         .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 4)
-        .rotationEffect(.degrees({ if case .youtube = gift { return 0 } else { return -3 } }()))     // döndürülmüş web görünümü tıklamaları kaçırır
+        .rotationEffect(.degrees(gift.isWeb ? 0 : -3))     // döndürülmüş web görünümü tıklamaları kaçırır
         // pencereyi her yerinden sürükle (tıklama ve butonlar çalışmaya devam eder)
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in onDrag(true) }.onEnded { _ in onDrag(false) })
         .padding(18)
@@ -370,7 +384,7 @@ struct VisitView: View {
             section("Mesaj (isteğe bağlı)")
             ZField(placeholder: "Ör. Toplantıya gel!", text: $m.text)
                 .onChange(of: m.text) { _, v in if v.count > 60 { m.text = String(v.prefix(60)) } }
-            section("Resim, GIF, dosya ya da YouTube (isteğe bağlı)")
+            section("Resim, GIF, dosya ya da bağlantı (isteğe bağlı)")
             imageRow
             ForEach(VisitAction.groups, id: \.self) { g in
                 section(g == "Özel" ? "\(gChar.genitive) özel hareketleri" : g)
@@ -408,16 +422,23 @@ struct VisitView: View {
         } else if let id = m.youtube {
             AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")) { $0.resizable().aspectRatio(contentMode: .fill) }
                 placeholder: { Image(systemName: "play.rectangle.fill").font(.system(size: 18)).foregroundStyle(zRed) }
+        } else if let sp = m.spotify {
+            AsyncImage(url: sp.cover) { $0.resizable().aspectRatio(contentMode: .fill) }
+                placeholder: {
+                    Image(systemName: "music.note").font(.system(size: 18, weight: .bold)).foregroundStyle(kSpotifyGreen)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(kSpotifyGreen.opacity(0.15))
+                }
         }
     }
     var attachText: (title: String, sub: String, send: String, icon: String) {
         if let im = m.image { return (im.name, "\(im.ext.uppercased()) · \(FileChef.sizeText(Int64(im.data.count)))", "Resmi götür", "gift.fill") }
         if let f = m.file { return (f.name, FileChef.sizeText(f.size), "Dosyayı götür", "doc.fill") }
         if let a = m.audio { return (a.name, "Ses · \(a.durationText) · \(FileChef.sizeText(Int64(a.data.count)))", "Sesi götür", "waveform") }
+        if let sp = m.spotify { return (sp.title ?? "Spotify", "Spotify · \(sp.noun)", sp.sendTitle, "music.note") }
         return ("YouTube videosu", m.youtube ?? "", "Videoyu götür", "play.rectangle.fill")
     }
 
-    /// Ek (resim/dosya/video): küçük önizleme + kaldır; yoksa seç/sürükle/yapıştır alanı (kartın tamamı bırakma hedefi)
+    /// Ek (resim/dosya/ses/video/Spotify): küçük önizleme + kaldır; yoksa seç/sürükle/yapıştır alanı (kartın tamamı bırakma hedefi)
     @ViewBuilder var imageRow: some View {
         if m.hasAttachment {
             let at = attachText
@@ -493,7 +514,7 @@ struct VisitView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .help("Panodan yapıştır (kopyalanan resim, GIF, dosya ya da YouTube bağlantısı)")
+            .help("Panodan yapıştır (kopyalanan resim, GIF, dosya, YouTube ya da Spotify bağlantısı)")
             }
         }
     }

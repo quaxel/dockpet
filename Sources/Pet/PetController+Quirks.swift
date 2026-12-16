@@ -66,9 +66,15 @@ extension PetController: QuirkHost {
         }
         if k.hasPrefix("visit:") {                               // test: DockPet --visit nah "Merhaba" → bu Mac'e (gerçek ağ yoluyla)
             // karaktere özel hareket yalnız sahibi seçiliyken oynar; başka karakterde yedeği (receiveVisit)
-            let parts = k.dropFirst(6).split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            let parts = k.dropFirst(6).split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
             guard let a = parts.first.flatMap({ VisitAction(rawValue: String($0)) }) else { return }
             visitModel.text = parts.count > 1 ? String(parts[1]) : ""
+            if parts.count > 2 {                                 // hediye olarak bağlantı (panel açık olmasa da)
+                let s = String(parts[2])
+                visitModel.clearAttachment()
+                visitModel.spotify = SpotifyLink.find(in: s)
+                visitModel.youtube = YouTube.url(in: s).flatMap { VisitGift.youtubeID(SummaryCache.key($0)) }
+            }
             visitModel.selected = "self"
             sendVisit(a)
             return
