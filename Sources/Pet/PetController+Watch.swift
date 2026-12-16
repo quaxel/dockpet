@@ -39,28 +39,34 @@ extension PetController: WatchHost {
         }
     }
 
-    /// Sağ üst köşede, en-boy oranı sabit, büyütülüp taşınabilen pencere; ✕ izlemeyi bırakır
+    /// Sağ üst köşede, en-boy oranı sabit, büyütülüp taşınabilen pencere. Başlık çubuğu saydam: sahne pencerenin tamamını
+    /// kaplar, üstünde yalnız kapatma düğmesi (izlemeyi bırakır) ve kimin ekranı olduğu
     func openWatchWindow(_ title: String) {
         watchCloseWork?.cancel()
         watchModel.reset(title: title)
         let p: NSPanel
         if let e = watchPanel { p = e } else {
             let vis = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-            let size = NSSize(width: 420, height: 420 / kWatchAspect)
-            p = NSPanel(contentRect: NSRect(x: vis.maxX - size.width - 16, y: vis.maxY - size.height - 40, width: size.width, height: size.height),
-                        styleMask: [.titled, .closable, .resizable, .utilityWindow, .hudWindow, .nonactivatingPanel], backing: .buffered, defer: false)
+            let size = NSSize(width: 400, height: 400 / kWatchAspect)
+            p = NSPanel(contentRect: NSRect(x: vis.maxX - size.width - 16, y: vis.maxY - size.height - 16, width: size.width, height: size.height),
+                        styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .utilityWindow, .hudWindow, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+            p.titlebarAppearsTransparent = true
+            p.titleVisibility = .hidden
+            p.isMovableByWindowBackground = true
             p.level = .floating
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.hidesOnDeactivate = false
             p.isReleasedWhenClosed = false
+            p.animationBehavior = .none          // kapanış animasyonu takılınca pencere gizlenmiş sayılıp son kareyle ekranda kalıyordu
             p.contentAspectRatio = NSSize(width: kWatchAspect, height: 1)
-            p.contentMinSize = NSSize(width: 260, height: 260 / kWatchAspect)
+            p.contentMinSize = NSSize(width: 240, height: 240 / kWatchAspect)
             p.contentView = NSHostingView(rootView: WatchView(m: watchModel))
             p.delegate = watchCloser
             watchCloser.onClose = { [weak self] in self?.closeWatch(user: true) }
             watchPanel = p
         }
-        p.title = "📺 " + title + " · canlı"
+        p.title = title + " · canlı"                                // görünmez; Görev Denetimi ve erişilebilirlik için
         p.orderFrontRegardless()
         Analytics.track("watch_open", [:])
     }
@@ -69,7 +75,7 @@ extension PetController: WatchHost {
     func watchEnded(_ why: String?) {
         guard let p = watchPanel, p.isVisible else { return }
         watchModel.end(why)
-        p.title = "📺 " + watchModel.title + (why == nil ? " · bitti" : "")
+        p.title = watchModel.title + (why == nil ? " · bitti" : "")
         let w = DispatchWorkItem { [weak self] in self?.closeWatch(user: false) }
         watchCloseWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + (why == nil ? 2.5 : 3.5), execute: w)
@@ -90,30 +96,36 @@ final class WatchCloser: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { onClose(); return false }
 }
 
-/// İzleme penceresinin durumu: son iki karenin pozu (aradaki karelerde konumlar kayar), kamera, durum yazısı
+/// İzleme penceresinin durumu: kareler `WatchPlayback`'ten, kamera yumuşakça izler; durum yazısı ve canlı etiketi
 final class WatchModel: ObservableObject {
+    enum Phase { case connecting, live, over }
     @Published private(set) var status: String?
+    @Published private(set) var phase = Phase.connecting
     private(set) var title = ""
-    private var cur: (f: WatchFrame, at: Double, pose: WatchPose)?
-    private var prev: (at: Double, pose: WatchPose)?
+    private var playback = WatchPlayback()
     private var cam: CGRect?
     private var lastDraw: Double?
     private var glyphs: [String: LaserGlyphs] = [:]
 
     func reset(title: String) {
         self.title = title
-        cur = nil; prev = nil; cam = nil; lastDraw = nil
+        playback = WatchPlayback()
+        cam = nil; lastDraw = nil
         glyphs.removeAll()
+        phase = .connecting
         status = title.isEmpty ? nil : "Bağlanıyor…"
     }
 
     func push(_ f: WatchFrame, now: Double) {
-        if let c = cur { prev = (c.at, c.pose) }
-        cur = (f, now, WatchPose(f))
+        playback.push(f, now: now)
         if status != nil { status = nil }
+        if phase != .live { phase = .live }
     }
 
-    func end(_ why: String?) { status = why ?? (cur == nil ? "Bitti" : nil) }
+    func end(_ why: String?) {
+        status = why ?? (phase == .live ? nil : "Bitti")
+        phase = .over
+    }
 
     func glyph(_ l: WatchLaser) -> LaserGlyphs {
         let key = "\(l.font)|\(l.words)"
@@ -124,11 +136,7 @@ final class WatchModel: ObservableObject {
     }
 
     func draw(_ g: inout GraphicsContext, size: CGSize, now: Double) {
-        guard var f = cur?.f, let c = cur else { return }
-        if let p = prev {
-            let span = min(0.25, max(0.02, c.at - p.at))
-            f.t = WatchPose.apply(from: p.pose, to: c.pose, k: min(1, (now - c.at) / span), on: f)
-        }
+        guard let f = playback.frame(now: now) else { return }
         let target = watchCamera(focus: watchFocus(f, laserSizes: f.lasers.map { glyph($0).size }), screen: f.screen,
                                  aspect: size.width / max(1, size.height), minWidth: kWinW * max(1, f.size) * 3.2)
         let dt = min(0.1, now - (lastDraw ?? now))
@@ -141,38 +149,6 @@ final class WatchModel: ObservableObject {
             cam = target
         }
         drawWatch(&g, size: size, f: f, cam: cam ?? target, glyphs: glyph)
-    }
-}
-
-/// Bir karedeki gövdelerin konumu, eğimi ve dönüşü: iki kare arasında doğrusal kaydırılır
-struct WatchPose {
-    struct Body { var origin: CGPoint, tilt: CGFloat, spin: CGFloat, squash: CGFloat }
-    var t: Double
-    var bodies: [Body]
-
-    init(_ f: WatchFrame) {
-        t = f.t
-        bodies = Self.states(f).map { Body(origin: $0.origin, tilt: $0.tilt, spin: $0.spin, squash: $0.squash) }
-    }
-
-    /// Ev sahibi, misafir, baskıncılar: sıra her karede aynı
-    static func states(_ f: WatchFrame) -> [PetState] {
-        [f.pet] + (f.pet.guest.map { [$0.s] } ?? []) + f.pet.raiders.map(\.s)
-    }
-
-    /// `k` (0 … 1) oranında `a`'dan `b`'ye: gövdeleri yerinde değiştirir, çizim saatini döner. Sayı değiştiyse (biri girdi
-    /// ya da çıktı) yalnız saat kayar
-    static func apply(from a: WatchPose, to b: WatchPose, k: Double, on f: WatchFrame) -> Double {
-        let t = a.t + (b.t - a.t) * k
-        guard a.bodies.count == b.bodies.count else { return t }
-        let c = CGFloat(k)
-        for (s, (x, y)) in zip(states(f), zip(a.bodies, b.bodies)) {
-            s.origin = CGPoint(x: x.origin.x + (y.origin.x - x.origin.x) * c, y: x.origin.y + (y.origin.y - x.origin.y) * c)
-            s.tilt = x.tilt + (y.tilt - x.tilt) * c
-            s.spin = x.spin + (y.spin - x.spin) * c
-            s.squash = x.squash + (y.squash - x.squash) * c
-        }
-        return t
     }
 }
 
@@ -189,14 +165,50 @@ struct WatchView: View {
                     m.draw(&g, size: size, now: now)
                 }
             }
+            if m.phase != .connecting {
+                GeometryReader { geo in                              // dar pencerede ad düşer: baskın tabelasıyla çakışmasın
+                    WatchLabel(title: m.title, live: m.phase == .live, compact: geo.size.width < 380)
+                        .padding(.top, 7).padding(.trailing, 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
+            }
             if let s = m.status {
                 Text(s)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(Capsule().fill(.black.opacity(0.55)))
+                    .background(Capsule().fill(.black.opacity(0.5)))
             }
         }
-        .background(hex(0x161B2E))
+        .background(hex(0x141829))
+        .ignoresSafeArea()
+    }
+}
+
+/// Sağ üstte "● CANLI · Ali'nin ekranı"; bitince gri nokta, "BİTTİ"
+struct WatchLabel: View {
+    let title: String
+    let live: Bool
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(live ? hex(0xFF4D4D) : .white.opacity(0.4)).frame(width: 6, height: 6)
+            Text(live ? "CANLI" : "BİTTİ")
+                .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                .tracking(0.6)
+                .foregroundStyle(live ? .white : .white.opacity(0.6))
+            if !compact {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Capsule().fill(.black.opacity(0.42)))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 1))
+        .frame(maxWidth: 240, alignment: .trailing)
     }
 }

@@ -16,6 +16,15 @@ protocol VisitLink: AnyObject {
     /// `timeout` içinde cevap gelmezse nil
     func send(_ m: VisitMsg, to ep: NWEndpoint, timeout: Double, reply: @escaping (VisitMsg?) -> Void)
     func fetch(_ f: VisitFile, to dest: URL, progress: @escaping (Double) -> Void, done: @escaping (String?) -> Void)
+    /// Arama yapılamıyor (yerel ağ izni kapalı); düzelince nil
+    var onProblem: (String?) -> Void { get set }
+    /// Ağdaki Mac'leri yeniden arar; `force` değilse en çok 10 sn'de bir
+    func refresh(force: Bool)
+}
+extension VisitLink {
+    var onProblem: (String?) -> Void { get { { _ in } } set {} }
+    func refresh(force: Bool) {}
+    func refresh() { refresh(force: false) }
 }
 extension VisitNet: VisitLink {}
 

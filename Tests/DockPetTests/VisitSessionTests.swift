@@ -97,6 +97,20 @@ final class VisitSessionTests: XCTestCase {
 
     // MARK: Gelen ziyaret
 
+    /// Ağdaki Mac'ler ada göre; kendisi çıkar, Wi-Fi ve kablodan iki kez görünen Mac bir kez (aynı kimlik iki satır olunca
+    /// liste satırları karışıyordu); elle eklenen IP'ler ve deneme için bu Mac sonda
+    func testPeerListShowsEachMacOnceSortedWithoutItself() {
+        func sv(_ n: String, _ iface: String) -> (name: String, endpoint: NWEndpoint, build: String?) {
+            (n, .service(name: n, type: kVisitService, domain: "local.", interface: nil), iface == "" ? nil : kVisitBuild)
+        }
+        let list = VisitNet.peerList(services: [sv("zeynep", "en0"), sv("Ali", "en0"), sv("Benim Mac", "en0"), sv("Ali", "en7")],
+                                     myName: "Benim Mac", manual: ["10.0.0.9"], port: 50000)
+        XCTAssertEqual(list.map(\.name), ["Ali", "zeynep", "10.0.0.9", "Bu Mac (test)"])
+        XCTAssertEqual(Set(list.map(\.id)).count, list.count, "her satırın kimliği ayrı")
+        XCTAssertEqual(list.last?.isSelf, true)
+        XCTAssertEqual(list[2].manual, true)
+    }
+
     func testAcceptsAVisitAndSaysHowLongTheGuestStays() throws {
         let r = receive(visit(char: "fox", text: "Merhaba\ndünya"))
         XCTAssertEqual(r.t, "ack")

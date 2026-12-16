@@ -95,8 +95,9 @@ final class WatchHub {
             link.endWatch(t)
         }
         let live = tickets.keys.filter { link.viewers($0) > 0 }
-        if !live.isEmpty && now >= nextFrame {
-            nextFrame = max(nextFrame + 1 / kWatchFPS, now)                     // geride kaldıysa birikmiş kare yollamaz
+        // 4 ms pay: ekran yenilemesindeki küçük oynamada kare bir sonraki tura kayıp aralık 33'ten 50 ms'ye çıkmasın
+        if !live.isEmpty && now >= nextFrame - 0.004 {
+            nextFrame = max(nextFrame + 1 / kWatchFPS, now + 0.5 / kWatchFPS)   // geride kaldıysa birikmiş kare yollamaz
             if let f = host?.watchFrame(), let p = packWatchFrame(f) {
                 for t in live { link.broadcast(p, ticket: t) }
             }

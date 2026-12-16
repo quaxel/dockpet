@@ -9,6 +9,7 @@ final class VisitModel: ObservableObject {
     @Published var shown = false
     @Published var tailX: CGFloat = 0
     @Published var peers: [VisitPeer] = []
+    @Published var netProblem: String?             // arama yapılamıyor: listede nedeni
     @Published var selected: String?
     @Published var text = ""
     @Published var status: (text: String, bad: Bool)?
@@ -499,7 +500,7 @@ struct VisitView: View {
 
     var peerList: some View {
         VStack(spacing: 4) {
-            PeerPicker(peers: m.peers, query: $m.peerQuery, selected: m.selected, noScroll: m.previewNoScroll,
+            PeerPicker(peers: m.peers, query: $m.peerQuery, selected: m.selected, problem: m.netProblem, noScroll: m.previewNoScroll,
                        onRemoveIP: m.onRemoveIP, onPick: { m.selected = $0.id })
             if m.showIP {
                 HStack(spacing: 6) {
@@ -650,13 +651,24 @@ struct PeerPicker: View {
     let peers: [VisitPeer]
     @Binding var query: String
     var selected: String?
+    var problem: String? = nil                     // arama yapılamıyor (yerel ağ izni kapalı)
     var noScroll = false                           // önizleme: ImageRenderer ScrollView içeriğini çizemez
     var onRemoveIP: (String) -> Void = { _ in }    // elle eklenen IP'yi listeden siler
     let onPick: (VisitPeer) -> Void
 
     var body: some View {
         VStack(spacing: 4) {
-            if peers.filter({ !$0.isSelf }).isEmpty {
+            if let problem {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5)).foregroundStyle(hex(0xFFB547))
+                    Text(problem)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else if peers.filter({ !$0.isSelf }).isEmpty {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small).scaleEffect(0.7)
                     Text("Aynı ağda DockPet açık bir Mac aranıyor…")
@@ -664,6 +676,13 @@ struct PeerPicker: View {
                         .foregroundStyle(.white.opacity(0.6))
                 }
                 .padding(.leading, 4)
+                if kVisitBuild.hasSuffix("-dev") {                // ayrı serviste duyurur: yayın sürümleri görünmez
+                    Text("Geliştirme sürümü: yalnız geliştirme sürümlerini görür")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .padding(.leading, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             let q = searchFold(query.trimmingCharacters(in: .whitespaces))
             let shown = q.isEmpty ? peers : peers.filter { searchFold($0.name).contains(q) }

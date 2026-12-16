@@ -66,6 +66,90 @@ final class WatchTests: XCTestCase {
         for _ in 0..<Int((seconds * 60).rounded()) { t += 1.0 / 60; hub.update(now: t) }
     }
 
+    // MARK: Oynatma
+
+    /// İki karenin arası: akan değerler karışır, açılıp kapananlar sonraki kareden gelir, dönüş kısa yoldan gider, yön
+    /// sıçrar, parçacıklar ilerler, misafirin gövdesi ve elindeki nesne de karışır; kareler değişmez
+    func testBlendingTwoFramesMovesWhatFlowsAndSwitchesWhatToggles() {
+        let a = PetState(), b = PetState()
+        a.origin = pt(100, 80); b.origin = pt(200, 120)
+        a.spin = 350; b.spin = 10
+        a.facing = 1; b.facing = -1
+        a.act = PetAct("tailChase"); b.act = PetAct("tailChase"); a.actP = 0.2; b.actP = 0.4
+        a.mouth = 1; b.mouth = 2
+        b.airborne = true
+        a.particles = [Particle(kind: .dust, p: .zero, v: CGVector(dx: 100, dy: 0), life: 1, size: 3, color: 0)]
+        let ga = PetState(), gb = PetState()
+        ga.origin = pt(10, 0); gb.origin = pt(30, 0)
+        a.guest = GuestDraw(s: ga, name: "Ali", text: "", showText: false, prop: VisitProp(kind: .pie, p: .zero, rot: 0))
+        b.guest = GuestDraw(s: gb, name: "Ali", text: "Hop!", showText: true, prop: VisitProp(kind: .pie, p: pt(100, 0), rot: 90))
+        let o = PetState.watchMix(a, b, 0.5, 0.1)
+        XCTAssertEqual(o.origin, pt(150, 100))
+        XCTAssertEqual(o.spin, 360, accuracy: 0.001, "350'den 10'a kısa yoldan (20°), geri sarmaz")
+        XCTAssertEqual(o.facing, -1, "yön ara değer almaz: gövde incelip kalınlaşmaz")
+        XCTAssertEqual(o.actP, 0.3, accuracy: 1e-6)
+        XCTAssertEqual(o.mouth, 1.5)
+        XCTAssertTrue(o.airborne)
+        XCTAssertEqual(o.particles.first?.p.x ?? 0, 10, accuracy: 0.01, "parçacık a'dan 0,1 sn ilerler")
+        XCTAssertEqual(o.guest?.s.origin, pt(20, 0))
+        XCTAssertEqual(o.guest?.prop?.p, pt(50, 0))
+        XCTAssertEqual(o.guest?.prop?.rot ?? 0, 45, accuracy: 0.001)
+        XCTAssertEqual(o.guest?.text, "Hop!")
+        XCTAssertEqual(a.origin, pt(100, 80), "kareler değişmez")
+        XCTAssertEqual(gb.origin, pt(30, 0), "kareler değişmez")
+        b.act = PetAct("pounce"); b.actP = 0.05
+        XCTAssertEqual(PetState.watchMix(a, b, 0.5, 0.1).actP, 0.05, "yeni hareket baştan başlar, ilerleme geri süpürmez")
+    }
+
+    /// Hedefte saniyede 300 pt yürüyen karakter; kareler ağdan sırayla ama düzensiz gelir (20–65 ms, bir kez 80 ms).
+    /// İzleyende çizim eşit adımlarla akar, saat geri gitmez, karakter sıçramadan yürür. İki Mac'in saati farklıdır
+    func testPlaybackFlowsSmoothlyThroughAJitteryNetwork() {
+        let speed: CGFloat = 300
+        let xs = playback(seconds: 4) { i in 0.02 + [0.0, 0.03, 0.01, 0.045, 0.005, 0.02][i % 6] + (i == 60 ? 0.06 : 0) }
+        let steady = xs.filter { $0.t > 0.5 && $0.t < 3.8 }
+        XCTAssertGreaterThan(steady.count, 150)
+        for (p, q) in zip(steady, steady.dropFirst()) {
+            XCTAssertGreaterThan(q.t, p.t, "saat geri gitmez")
+            XCTAssertEqual(q.t - p.t, 1.0 / 60, accuracy: 0.3 / 60, "adımlar eşit (\(p.t))")
+            XCTAssertEqual(q.x - p.x, speed * CGFloat(q.t - p.t), accuracy: 0.5, "karakter saatle birlikte yürür (\(p.t))")
+        }
+    }
+
+    /// Ağ birden 0,3 sn yavaşlar: çizim beklenen karede durur, geri sarmaz, bir saniye içinde yeniden düzgün akar
+    func testPlaybackRecoversWhenTheNetworkSlowsDown() {
+        let xs = playback(seconds: 5) { i in 0.02 + (i >= 60 ? 0.3 : 0) + [0.0, 0.01, 0.02][i % 3] }
+        for (p, q) in zip(xs, xs.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(q.t, p.t, "saat geri gitmez (\(p.t))")
+            XCTAssertGreaterThanOrEqual(q.x, p.x, "karakter geri gitmez (\(p.t))")
+        }
+        let after = xs.filter { $0.t > 3.2 && $0.t < 4.7 }
+        XCTAssertGreaterThan(after.count, 60)
+        for (p, q) in zip(after, after.dropFirst()) {
+            XCTAssertEqual(q.t - p.t, 1.0 / 60, accuracy: 0.3 / 60, "yeniden eşit adımlar (\(p.t))")
+        }
+    }
+
+    /// Saniyede `kWatchFPS` kare; `i`. kare `delay(i)` sn sonra gelir (TCP: geç gelen sonrakileri de bekletir). İzleyen
+    /// 60 Hz çizer; çizilen saat ve karakterin x'i
+    private func playback(seconds: Double, delay: (Int) -> Double) -> [(t: Double, x: CGFloat)] {
+        let skew = 5000.0
+        var arrivals: [(at: Double, f: WatchFrame)] = []
+        for i in 0..<Int(seconds * kWatchFPS) {
+            let ft = Double(i) / kWatchFPS, s = PetState()
+            s.origin = pt(300 * CGFloat(ft), 80)
+            let at = max(arrivals.last?.at ?? 0, skew + ft + delay(i))
+            arrivals.append((at, WatchFrame(t: ft, size: 1, screen: CGRect(x: 0, y: 0, width: 3000, height: 1200), floor: 60,
+                                            char: .zombie, away: false, pet: s)))
+        }
+        var pb = WatchPlayback(), out: [(t: Double, x: CGFloat)] = [], next = 0, now = skew
+        while now < skew + seconds + 0.2 {
+            while next < arrivals.count && arrivals[next].at <= now { pb.push(arrivals[next].f, now: arrivals[next].at); next += 1 }
+            if let f = pb.frame(now: now) { out.append((f.t, f.pet.origin.x)) }
+            now += 1.0 / 60
+        }
+        return out
+    }
+
     // MARK: Sahne
 
     /// Baskın: havada dönen, bombalı, yara bantlı ev sahibi; yumrukçu ve pasta atıp lazer sıkan baskıncı; parçacıklar,
@@ -348,7 +432,7 @@ final class WatchTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: "watchAllow") as? Bool, false)
     }
 
-    func testFramesGoOutTwentyTimesASecondOnlyWhileSomeoneWatches() throws {
+    func testFramesGoOutThirtyTimesASecondOnlyWhileSomeoneWatches() throws {
         let ticket = try XCTUnwrap(hub.issue(until: t + 30))
         run(1)
         XCTAssertEqual(host.frames, 0, "izleyen yokken kare kurulmaz")
@@ -357,6 +441,15 @@ final class WatchTests: XCTestCase {
         XCTAssertEqual(Double(host.frames), 2 * kWatchFPS, accuracy: 1)
         XCTAssertTrue(link.sent.allSatisfy { $0.ticket == ticket })
         XCTAssertEqual(host.cues, ["viewers 1"])
+        // ekran yenilemesi ±1,5 ms oynasa da kare iki turda bir gider: aralık bir sonraki tura (50 ms) kaymaz
+        var gaps: [Double] = [], lastT = t, sent = link.sent.count
+        for i in 0..<120 {
+            t += 1.0 / 60 + (i % 2 == 0 ? 0.0015 : -0.0015)
+            hub.update(now: t)
+            if link.sent.count > sent { gaps.append(t - lastT); lastT = t; sent = link.sent.count }
+        }
+        XCTAssertEqual(Double(gaps.count), 2 * kWatchFPS, accuracy: 1)
+        XCTAssertLessThan(gaps.dropFirst().max() ?? 1, 0.04, "kare aralığı 33 ms civarında kalır")
     }
 
     func testTheStreamClosesShortlyAfterTheVisitAndTheBadgeGoes() throws {

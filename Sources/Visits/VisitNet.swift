@@ -321,6 +321,8 @@ final class VisitNet {
     }()
     private var gate = VisitGate(max: kVisitServeMax)
     var onPeers: ([VisitPeer]) -> Void = { _ in }
+    /// Arama yapılamıyor (yerel ağ izni kapalı); düzelince nil
+    var onProblem: (String?) -> Void = { _ in }
     var onVisit: (VisitMsg, NWEndpoint.Host?) -> VisitMsg = { _, _ in VisitMsg(t: "no", reason: "Kapalı") }
     var onWatch: (String) -> Bool = { _ in false }
     /// Bilete bağlı izleyenler. `busy`: önceki kare henüz gitmedi (yetişemeyene kare atlanır)
@@ -330,23 +332,94 @@ final class VisitNet {
     private var offers: [String: (url: URL, size: Int64, until: Date)] = [:]
     private var listener: NWListener?
     private var browser: NWBrowser?
+    private var browserStarted = Date.distantPast
     private var found: Set<NWBrowser.Result> = []
+    private var path: NWPathMonitor?
+    private var lastPath: String?
+    private var problem: String?
     private(set) var myName: String?
     private(set) var port: UInt16?
     private(set) var manual: [String] = UserDefaults.standard.stringArray(forKey: "visitManual") ?? []
 
+    /// TCP, Nagle kapalı: izleme karesi gibi küçük yazılar biriktirilmeden hemen gider (Wi-Fi'de kareler toplu gelmesin)
+    static func tcp() -> NWParameters {
+        let t = NWProtocolTCP.Options()
+        t.noDelay = true
+        return NWParameters(tls: nil, tcp: t)
+    }
+
     func start(name: String) {
         startListener(name: name, fixed: true)
+        startBrowser()
+        // uykudan dönünce ve ağ değişince (Wi-Fi değişti, kablo takıldı) arama baştan: eski aramanın sonuçları bayatlayabiliyor
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.refresh(force: true)
+        }
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { [weak self] p in
+            guard let self else { return }
+            let key = p.status == .satisfied ? p.availableInterfaces.map(\.name).joined(separator: ",") : "-"
+            defer { self.lastPath = key }
+            if let old = self.lastPath, old != key, p.status == .satisfied { self.refresh(force: true) }
+        }
+        m.start(queue: .main)
+        path = m
+    }
+
+    /// Ağdaki DockPet'leri yeniden arar (uyanınca, ağ değişince; ziyaret ya da gönderme paneli açılınca en çok 10 sn'de bir)
+    func refresh(force: Bool) {
+        guard force || Date().timeIntervalSince(browserStarted) > 10 else { return }
+        startBrowser()
+    }
+
+    /// Yeni arama ilk 3 sn yalnız ekler (önceki sonuçlar durur: liste bir an boşalıp dolmaz), sonra yalnız yenisi kalır
+    private func startBrowser() {
+        browser?.cancel()
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: kVisitService, domain: nil), using: NWParameters())
-        b.browseResultsChangedHandler = { [weak self] results, _ in self?.found = results; self?.publish() }
+        let started = Date()
+        b.browseResultsChangedHandler = { [weak self, weak b] results, _ in
+            guard let self, let b, b === self.browser else { return }
+            self.found = Date().timeIntervalSince(started) < 3 ? self.found.union(results) : results
+            self.publish()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak b] in
+            guard let self, let b, b === self.browser else { return }
+            self.found = b.browseResults
+            self.publish()
+        }
+        b.stateUpdateHandler = { [weak self, weak b] st in
+            guard let self, let b, b === self.browser else { return }
+            switch st {
+            case .ready:
+                self.setProblem(nil)
+            case .waiting(let e):
+                if case .dns(let c) = e, c == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) {
+                    self.setProblem("Yerel ağ izni kapalı: Sistem Ayarları › Gizlilik ve Güvenlik › Yerel Ağ'dan DockPet'i aç")
+                }
+            case .failed(let e):
+                NSLog("DockPet arama: \(e)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak b] in
+                    guard let self, let b, b === self.browser else { return }
+                    self.startBrowser()
+                }
+            default: break
+            }
+        }
         b.start(queue: .main)
         browser = b
+        browserStarted = started
+    }
+
+    private func setProblem(_ p: String?) {
+        guard p != problem else { return }
+        problem = p
+        onProblem(p)
     }
 
     /// Sabit portu dener (IP ile eklenebilsin diye); doluysa rastgele port
     private func startListener(name: String, fixed: Bool) {
         let l: NWListener?
-        if fixed, let p = NWEndpoint.Port(rawValue: kVisitPort) { l = try? NWListener(using: .tcp, on: p) } else { l = try? NWListener(using: .tcp) }
+        if fixed, let p = NWEndpoint.Port(rawValue: kVisitPort) { l = try? NWListener(using: Self.tcp(), on: p) } else { l = try? NWListener(using: Self.tcp()) }
         guard let l else { if fixed { startListener(name: name, fixed: false) }; return }
         l.service = NWListener.Service(name: name, type: kVisitService, domain: nil, txtRecord: NWTXTRecord(["v": kVisitBuild]))
         l.serviceRegistrationUpdateHandler = { [weak self] change in
@@ -361,7 +434,12 @@ final class VisitNet {
             case .failed(let e):
                 NSLog("DockPet ziyaret dinleyicisi: \(e)")
                 l?.cancel()
-                if fixed { self?.startListener(name: name, fixed: false) }
+                if fixed { self?.startListener(name: name, fixed: false) } else {          // duyurusuz kalmasın: biraz sonra yeniden
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                        guard let self, self.listener === l || self.listener == nil else { return }
+                        self.startListener(name: name, fixed: true)
+                    }
+                }
             default: break
             }
         }
@@ -370,14 +448,26 @@ final class VisitNet {
     }
 
     private func publish() {
-        var out: [VisitPeer] = []
+        var services: [(name: String, endpoint: NWEndpoint, build: String?)] = []
         for r in found {
-            guard case .service(let n, _, _, _) = r.endpoint, n != myName else { continue }
+            guard case .service(let n, _, _, _) = r.endpoint else { continue }
             var build: String?
             if case .bonjour(let txt) = r.metadata { build = txt["v"] }
-            out.append(VisitPeer(id: "bonjour:" + n, name: n, endpoint: r.endpoint, isSelf: false, manual: false, build: build))
+            services.append((n, r.endpoint, build))
         }
-        out.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        onPeers(Self.peerList(services: services, myName: myName, manual: manual, port: port))
+    }
+
+    /// Ziyaret listesi: bulunan Mac'ler ada göre (kendisi çıkar; iki arayüzden, Wi-Fi ve kablo, iki kez görünen Mac bir
+    /// kez), sonra elle eklenen IP'ler, en sonda deneme için bu Mac
+    static func peerList(services: [(name: String, endpoint: NWEndpoint, build: String?)], myName: String?, manual: [String],
+                         port: UInt16?) -> [VisitPeer] {
+        var out: [VisitPeer] = []
+        var seen: Set<String> = []
+        for sv in services.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })
+        where sv.name != myName && seen.insert(sv.name).inserted {
+            out.append(VisitPeer(id: "bonjour:" + sv.name, name: sv.name, endpoint: sv.endpoint, isSelf: false, manual: false, build: sv.build))
+        }
         for ip in manual {
             if let p = NWEndpoint.Port(rawValue: kVisitPort) {
                 out.append(VisitPeer(id: "ip:" + ip, name: ip, endpoint: .hostPort(host: NWEndpoint.Host(ip), port: p), isSelf: false, manual: true))
@@ -386,7 +476,7 @@ final class VisitNet {
         if let port, let p = NWEndpoint.Port(rawValue: port) {
             out.append(VisitPeer(id: "self", name: "Bu Mac (test)", endpoint: .hostPort(host: "127.0.0.1", port: p), isSelf: true, manual: false))
         }
-        onPeers(out)
+        return out
     }
 
     func addManual(_ ip: String) {
@@ -607,7 +697,7 @@ extension VisitNet: WatchLink {
     }
 
     func watch(_ ep: NWEndpoint, ticket: String, onFrame: @escaping (Data) -> Void, onEnd: @escaping (String?) -> Void) -> WatchStream {
-        let s = VisitWatchStream(NWConnection(to: ep, using: .tcp), onFrame: onFrame, onEnd: onEnd)
+        let s = VisitWatchStream(NWConnection(to: ep, using: Self.tcp()), onFrame: onFrame, onEnd: onEnd)
         s.start(VisitMsg(t: "watch", watch: ticket))
         return s
     }

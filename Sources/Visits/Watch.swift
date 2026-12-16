@@ -6,10 +6,12 @@ import Compression
 //
 // Ekran görüntüsü gitmez. Hedef saniyede `kWatchFPS` kez sahnenin çizim durumunu (`WatchFrame`: karakterler, misafir,
 // baskıncılar, parçacıklar, lazer yazıları, tabela) paketleyip açık bağlantıdan akıtır; izleyen aynı çizim koduyla
-// (`renderScene`, `drawScreenFx`) yeniden çizer. Kişisel metin taşıyan durum (hatırlatıcı, pano, Claude Code, ipucu,
+// (`renderScene`, `drawScreenFx`) yeniden çizer. Kareler `kWatchDelay` geriden, hedefin saatiyle oynatılır ve iki kare
+// arası ara değerle dolar (`WatchPlayback`): ağın düzensizliği ve kare hızı görünmez. Kişisel metin taşıyan durum (hatırlatıcı, pano, Claude Code, ipucu,
 // menü) pakete hiç girmez: `PetState.watchSkipped`. Bağlantıyı yalnız hedefin verdiği bilet açar (`WatchHub`).
 
-let kWatchFPS = 20.0
+let kWatchFPS = 30.0
+let kWatchDelay = 0.1                     // izleyen bu kadar geriden oynatır: geç gelen kare de yerini bulur
 let kWatchMaxViewers = 6                  // bir bilete aynı anda bağlanabilecek izleyen
 let kWatchGrace = 3.0                     // ziyaret ya da baskın bittikten sonra sonucun görünmesi için akış biraz sürer
 let kWatchFrameMax = 1 << 20              // sıkıştırılmış bir karenin en büyüğü
@@ -37,6 +39,56 @@ struct WatchFrame: Codable {
     var lasers: [WatchLaser] = []
     var hint: String? = nil               // karakterin o anki sözü (yalnız kendi tepkisi; ipuçları gitmez)
     var hintColor: UInt32? = nil
+}
+
+// MARK: Oynatma
+
+/// İzleyende karelerin akışı. Kareler ağdan düzensiz aralıklarla gelir; çizim hedefin saatiyle (`WatchFrame.t`),
+/// `kWatchDelay` geriden ve gerçek hızda akar, iki kare arasını `PetState.watchMix` ile doldurur. Saat geri gitmez:
+/// gecikme değişince hızı en çok %30 oynayarak yetişir; yarım saniyeden çok kayarsa atlar
+struct WatchPlayback {
+    private(set) var frames: [WatchFrame] = []
+    /// Yerel saat − hedefin saati: görülen en kısa yol (ağ gecikmesi + iki saatin farkı); yavaşça büyüyebilir
+    private var lag: Double?
+    /// Çizilen an (hedefin saatiyle)
+    private(set) var play: Double?
+    private var last: Double?
+
+    mutating func push(_ f: WatchFrame, now: Double) {
+        guard f.t > (frames.last?.t ?? -.infinity) else { return }
+        frames.append(f)
+        if frames.count > 90 { frames.removeFirst(frames.count - 90) }
+        let l = now - f.t
+        if let p = play, f.t < p - kWatchDelay {                    // kare çok geç geldi: ağ yavaşladı, yeniden ayarla
+            lag = l
+            play = max(frames[0].t, now - l - kWatchDelay)          // beklenen karenin yerinden sürer, geri sarmaz
+        } else {
+            lag = lag.map { l < $0 ? l : $0 + (l - $0) * 0.02 } ?? l
+        }
+    }
+
+    /// `now` anında çizilecek kare; ilk kare gelmeden nil
+    mutating func frame(now: Double) -> WatchFrame? {
+        guard let lag, let first = frames.first else { return nil }
+        let target = now - lag - kWatchDelay
+        let dt = min(0.1, max(0, now - (last ?? now)))
+        last = now
+        if let p = play, abs(target - p) < 0.5 {
+            play = p + dt + max(-0.3 * dt, min(0.3 * dt, target - p - dt))
+        } else {
+            play = target
+        }
+        let p = play ?? target
+        guard let i = frames.lastIndex(where: { $0.t <= p }) else { return first }
+        if i > 0 { frames.removeFirst(i) }
+        guard frames.count > 1 else { return frames[0] }            // yeni kare gecikti: sonuncuda bekler
+        let a = frames[0], b = frames[1]
+        var f = b
+        f.t = p
+        f.pet = PetState.watchMix(a.pet, b.pet, CGFloat(min(1, max(0, (p - a.t) / max(0.001, b.t - a.t)))), CGFloat(p - a.t))
+        f.lasers = b.lasers.map { var l = $0; l.e = max(0, l.e - (b.t - p)); return l }
+        return f
+    }
 }
 
 // MARK: Paket: 4 bayt uzunluk + sıkıştırılmış JSON
@@ -267,56 +319,146 @@ struct WatchKey: CodingKey {
 }
 
 /// `PetState`'in pakete giren bir alanı
+/// İki kare arasında bir alanın ara değeri. Sayı ve nokta olmayan alanlar her zaman sonraki kareden gelir
+enum WatchMix {
+    case line                             // doğrusal
+    case angle                            // derece: kısa yoldan (360'tan 0'a geri sarmaz)
+    case grow                             // ilerleme: yalnız artarken (yeni hareket 0'dan başlar, geri süpürmez)
+    case snap                             // ara değer yok: yön (-1 / 1) gibi
+}
+
+/// `a` ile `b` arasında `k` (0 … 1): CGFloat, CGPoint ve bunların Optional'ı karışır, gerisi `b`
+func watchLerp<V>(_ a: V, _ b: V, _ k: CGFloat, _ m: WatchMix) -> V {
+    guard m != .snap else { return b }
+    switch (a, b) {
+    case let (x as CGFloat, y as CGFloat):
+        let v: CGFloat
+        switch m {
+        case .angle:
+            var d = (y - x).truncatingRemainder(dividingBy: 360)
+            if d > 180 { d -= 360 } else if d < -180 { d += 360 }
+            v = k >= 1 ? y : x + d * k
+        case .grow: v = y >= x ? x + (y - x) * k : y
+        default: v = x + (y - x) * k
+        }
+        return v as? V ?? b
+    case let (x as CGPoint, y as CGPoint):
+        return CGPoint(x: x.x + (y.x - x.x) * k, y: x.y + (y.y - x.y) * k) as? V ?? b
+    default:
+        return b
+    }
+}
+
 struct WatchField {
     let name: String
     let write: (PetState, inout KeyedEncodingContainer<WatchKey>) throws -> Void
     let read: (PetState, KeyedDecodingContainer<WatchKey>) throws -> Void
+    /// Çizilecek duruma `a` ile `b` arasını yazar (`k` 0 … 1; `dt`: `a`'dan bu yana geçen sn)
+    let mix: (_ to: PetState, _ a: PetState, _ b: PetState, _ k: CGFloat, _ dt: CGFloat) -> Void
 
-    init<V: Codable>(_ name: String, _ kp: ReferenceWritableKeyPath<PetState, V>) {
+    init<V: Codable>(_ name: String, _ kp: ReferenceWritableKeyPath<PetState, V>, _ m: WatchMix = .line) {
         self.name = name
         write = { s, c in try c.encode(s[keyPath: kp], forKey: WatchKey(name)) }
         read = { s, c in if let v = try c.decodeIfPresent(V.self, forKey: WatchKey(name)) { s[keyPath: kp] = v } }
+        mix = { o, a, b, k, _ in o[keyPath: kp] = watchLerp(a[keyPath: kp], b[keyPath: kp], k, m) }
+    }
+
+    /// Kendi ara değeriyle: parçacıklar, misafirler
+    init<V: Codable>(_ name: String, _ kp: ReferenceWritableKeyPath<PetState, V>, mix f: @escaping (V, V, CGFloat, CGFloat) -> V) {
+        self.name = name
+        write = { s, c in try c.encode(s[keyPath: kp], forKey: WatchKey(name)) }
+        read = { s, c in if let v = try c.decodeIfPresent(V.self, forKey: WatchKey(name)) { s[keyPath: kp] = v } }
+        mix = { o, a, b, k, dt in o[keyPath: kp] = f(a[keyPath: kp], b[keyPath: kp], k, dt) }
     }
 
     init(_ name: String, write: @escaping (PetState, inout KeyedEncodingContainer<WatchKey>) throws -> Void,
-         read: @escaping (PetState, KeyedDecodingContainer<WatchKey>) throws -> Void) {
-        self.name = name; self.write = write; self.read = read
+         read: @escaping (PetState, KeyedDecodingContainer<WatchKey>) throws -> Void,
+         mix: @escaping (PetState, PetState, PetState, CGFloat, CGFloat) -> Void) {
+        self.name = name; self.write = write; self.read = read; self.mix = mix
     }
+}
+
+/// Misafir ya da baskıncı: gövdesi, seyircileri, elindeki nesne ve ışını karışır (sayılar tutmuyorsa sonraki kare)
+func watchMixGuest(_ a: GuestDraw, _ b: GuestDraw, _ k: CGFloat, _ dt: CGFloat) -> GuestDraw {
+    var o = GuestDraw(s: PetState.watchMix(a.s, b.s, k, dt), name: b.name, text: b.text, showText: b.showText, prop: b.prop,
+                      spectators: b.spectators, beam: b.beam)
+    if a.spectators.count == b.spectators.count {
+        o.spectators = zip(a.spectators, b.spectators).map { PetState.watchMix($0, $1, k, dt) }
+    }
+    if let pa = a.prop, var pb = b.prop, pa.kind == pb.kind {
+        pb.p = watchLerp(pa.p, pb.p, k, .line)
+        pb.rot = watchLerp(pa.rot, pb.rot, k, .angle)
+        pb.radius = watchLerp(pa.radius, pb.radius, k, .line)
+        pb.open = watchLerp(pa.open, pb.open, k, .line)
+        pb.alpha = watchLerp(pa.alpha, pb.alpha, k, .line)
+        pb.tether = watchLerp(pa.tether, pb.tether, k, .line)
+        o.prop = pb
+    }
+    if let ba = a.beam, var bb = b.beam {
+        if ba.eyes.count == bb.eyes.count { bb.eyes = zip(ba.eyes, bb.eyes).map { watchLerp($0, $1, k, .line) } }
+        bb.to = watchLerp(ba.to, bb.to, k, .line)
+        bb.power = watchLerp(ba.power, bb.power, k, .line)
+        o.beam = bb
+    }
+    return o
 }
 
 extension PetState: Codable {
     /// Pakete giren alanlar (ad, özelliğin adıyla aynı). Yeni bir alan ya buraya ya `watchSkipped`'e girer:
     /// `WatchTests.testEveryDrawingStateFieldIsSentOrDeliberatelySkipped`
     static let watchFields: [WatchField] = [
-        WatchField("squash", \.squash), WatchField("tilt", \.tilt), WatchField("dragging", \.dragging),
-        WatchField("airborne", \.airborne), WatchField("walking", \.walking), WatchField("walkPhase", \.walkPhase),
-        WatchField("facing", \.facing), WatchField("look", \.look), WatchField("headDY", \.headDY),
+        WatchField("squash", \.squash), WatchField("tilt", \.tilt, .angle), WatchField("dragging", \.dragging),
+        WatchField("airborne", \.airborne), WatchField("walking", \.walking), WatchField("walkPhase", \.walkPhase, .grow),
+        WatchField("facing", \.facing, .snap), WatchField("look", \.look), WatchField("headDY", \.headDY),
         WatchField("brainDY", \.brainDY), WatchField("brainTilt", \.brainTilt), WatchField("mouth", \.mouth),
-        WatchField("origin", \.origin), WatchField("particles", \.particles), WatchField("sleep", \.sleep),
+        WatchField("origin", \.origin),
+        WatchField("particles", \.particles) { a, _, _, dt in var p = a; integrateParticles(&p, dt); return p },   // yeni doğan bir kare geç çıkar
+        WatchField("sleep", \.sleep),
         WatchField("bored", \.bored), WatchField("yawn", \.yawn), WatchField("tapping", \.tapping),
-        WatchField("charOverride", \.charOverride), WatchField("act", \.act), WatchField("tantrumTime", \.tantrumTime),
-        WatchField("fosterCheekY", \.fosterCheekY), WatchField("aimSide", \.aimSide), WatchField("embrace", \.embrace),
+        WatchField("charOverride", \.charOverride), WatchField("act", \.act), WatchField("tantrumTime", \.tantrumTime, .grow),
+        WatchField("fosterCheekY", \.fosterCheekY), WatchField("aimSide", \.aimSide, .snap), WatchField("embrace", \.embrace),
         WatchField("highFivePalmY", \.highFivePalmY), WatchField("pushing", \.pushing), WatchField("chibiTapTarget", \.chibiTapTarget),
-        WatchField("actP", \.actP), WatchField("squint", \.squint), WatchField("spin", \.spin),
-        WatchField("grab", \.grab), WatchField("grabAt", \.grabAt), WatchField("hang", \.hang),
-        WatchField("hangLimb", \.hangLimb), WatchField("slide", \.slide), WatchField("bodyInFx", \.bodyInFx),
+        WatchField("actP", \.actP, .grow), WatchField("squint", \.squint), WatchField("spin", \.spin, .angle),
+        WatchField("grab", \.grab), WatchField("grabAt", \.grabAt), WatchField("hang", \.hang, .angle),
+        WatchField("hangLimb", \.hangLimb, .snap), WatchField("slide", \.slide), WatchField("bodyInFx", \.bodyInFx),
         WatchField("dizzy", \.dizzy), WatchField("anger", \.anger), WatchField("stomping", \.stomping),
-        WatchField("rage", \.rage), WatchField("fx", \.fx), WatchField("noGlow", \.noGlow),
+        WatchField("rage", \.rage),
+        WatchField("fx", \.fx) { a, _, _, dt in a.compactMap { var e = $0; e.age += dt; return e.age < e.life ? e : nil } },
+        WatchField("noGlow", \.noGlow),
         WatchField("pie", \.pie),
         WatchField("bomb", write: { s, c in
             if let b = s.bomb { try c.encode([b.lift, b.fuse, b.side], forKey: WatchKey("bomb")) }
         }, read: { s, c in
             if let a = try c.decodeIfPresent([CGFloat].self, forKey: WatchKey("bomb")), a.count == 3 { s.bomb = (a[0], a[1], a[2]) }
+        }, mix: { o, a, b, k, _ in
+            guard let x = a.bomb, let y = b.bomb else { o.bomb = b.bomb; return }
+            o.bomb = (watchLerp(x.lift, y.lift, k, .line), watchLerp(x.fuse, y.fuse, k, .line), y.side)
         }),
-        WatchField("slapMark", \.slapMark), WatchField("bandage", \.bandage), WatchField("slapSide", \.slapSide),
+        WatchField("slapMark", \.slapMark), WatchField("bandage", \.bandage), WatchField("slapSide", \.slapSide, .snap),
         WatchField("hug", \.hug), WatchField("tintColor", \.tintColor), WatchField("tint", \.tint),
         WatchField("frozen", \.frozen), WatchField("markKind", \.markKind), WatchField("mark", \.mark),
-        WatchField("swarm", \.swarm), WatchField("hugSide", \.hugSide), WatchField("hugPartner", \.hugPartner),
-        WatchField("tickle", \.tickle), WatchField("tickleSide", \.tickleSide), WatchField("guest", \.guest),
-        WatchField("raiders", \.raiders), WatchField("raidHUD", \.raidHUD), WatchField("wideOrigin", \.wideOrigin),
-        WatchField("gesture", \.gesture), WatchField("gestureP", \.gestureP), WatchField("gestureSide", \.gestureSide),
+        WatchField("swarm", \.swarm), WatchField("hugSide", \.hugSide, .snap), WatchField("hugPartner", \.hugPartner),
+        WatchField("tickle", \.tickle), WatchField("tickleSide", \.tickleSide, .snap),
+        WatchField("guest", \.guest) { a, b, k, dt in
+            guard let a, let b else { return b }
+            return watchMixGuest(a, b, k, dt)
+        },
+        WatchField("raiders", \.raiders) { a, b, k, dt in
+            guard a.count == b.count else { return b }                      // biri girdi ya da çıktı
+            return zip(a, b).map { watchMixGuest($0, $1, k, dt) }
+        },
+        WatchField("raidHUD", \.raidHUD), WatchField("wideOrigin", \.wideOrigin, .snap),
+        WatchField("gesture", \.gesture), WatchField("gestureP", \.gestureP, .grow), WatchField("gestureSide", \.gestureSide, .snap),
         WatchField("variant", \.variant), WatchField("brainTint", \.brainTint),
     ]
+
+    /// İki karenin arası: akan değerler (konum, eğim, ağız, hareketin ilerlemesi…) karışır, açılıp kapananlar (eylem,
+    /// havada mı) sonraki kareden gelir, parçacıklar `a`'dan `dt` kadar ilerler. Kareleri değiştirmez, yeni durum döner
+    static func watchMix(_ a: PetState, _ b: PetState, _ k: CGFloat, _ dt: CGFloat) -> PetState {
+        let o = PetState()
+        for f in watchFields { f.mix(o, a, b, k, dt) }
+        return o
+    }
 
     /// Pakete bilerek girmeyen alanlar ve nedeni: izleyene ait değil ya da hedefin kişisel bilgisini taşır
     static let watchSkipped: [String: String] = [

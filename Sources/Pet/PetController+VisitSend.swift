@@ -73,6 +73,7 @@ extension PetController {
     // MARK: Ziyaret: gönderen taraf
 
     func openVisit() {
+        visits.net.refresh()                                   // listede olmayan biri varsa taze arama bulur
         let esc = { [weak self] in
             guard let self else { return }
             if self.visitModel.showGIFs { self.visitModel.showGIFs = false } else { self.closeVisit() }   // Esc: önce seçiciden geri

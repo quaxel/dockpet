@@ -2,6 +2,7 @@ import SwiftUI
 
 final class DropModel: ObservableObject {
     @Published var shown = false
+    @Published var netProblem: String?             // arama yapılamıyor: listede nedeni
     @Published var tailX: CGFloat = 0
     @Published var files: [URL] = []
     @Published var kind: FileKind = .other
@@ -154,7 +155,7 @@ struct DropView: View {
                         ChipButton(title: "Vazgeç", icon: "xmark", color: .white) { m.picking = false }
                     }
                     .padding(.leading, 4)
-                    PeerPicker(peers: m.peers, query: $m.peerQuery, noScroll: m.previewNoScroll, onPick: m.onSend)
+                    PeerPicker(peers: m.peers, query: $m.peerQuery, problem: m.netProblem, noScroll: m.previewNoScroll, onPick: m.onSend)
                 }
                 .id("picker")
             } else {

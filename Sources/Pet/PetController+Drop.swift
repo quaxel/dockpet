@@ -37,6 +37,7 @@ extension PetController {
     }
 
     func openDrop() {
+        visits.net.refresh()
         popups.open(.drop, card: dropModel) { NSHostingView(rootView: DropView(m: dropModel)) }
     }
 

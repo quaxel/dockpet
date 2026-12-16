@@ -224,6 +224,10 @@ final class PetController: NSObject {
             self?.visits.peersChanged(peers)
             self?.dropModel.peers = peers
         }
+        visits.net.onProblem = { [weak self] p in
+            self?.visitModel.netProblem = p
+            self?.dropModel.netProblem = p
+        }
         visits.net.onVisit = { [weak self] m, host in self?.visits.receive(m, host: host) ?? VisitMsg(t: "no", reason: "Kapalı") }
         visits.net.start(name: VisitNames.computer)
         HotkeyCenter.shared.start()
