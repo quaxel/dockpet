@@ -557,7 +557,8 @@ struct VisitView: View {
         }
         .buttonStyle(PressStyle())
         .disabled(off)
-        .help(a == .laser ? "Mesajını karşı ekrana lazerle yazar (en çok \(kLaserMaxLetters) harf; boşsa \(kLaserDefault))" : "")
+        .help(a.writes ? "Mesajını karşı ekrana \(a.writeWith.lowercased(with: Locale(identifier: "tr"))) yazar (en çok \(kLaserMaxLetters) harf)"
+              + (a == .gun ? ", sonra karakterine sıkar" : "") + ". Mesaj boşsa yazmadan doğrudan karakterine vurur, onu uçurur" : "")
     }
 
     /// "Baskın kur": seçili Mac'e ağdakilerle birlikte saldırmak için plan açılır

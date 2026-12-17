@@ -7,24 +7,32 @@ import SwiftUI
 let kLaserMaxLetters = 20
 /// Ekranda en çok bu kadar lazer yazısı kalır; yenisi gelince en eskisi kalkar
 let kMaxLaserMarks = 6
-/// Mesaj boşsa lazerin yazdığı
+/// Örnek söz: önizlemeler ve hareketin listedeki süresi (mesaj boşsa lazer yazmaz, doğrudan ev sahibine vurur)
 let kLaserDefault = "Hahaha"
 /// Gözler ısınır (yazmadan önce) · misafir güler (yazdıktan sonra), sn
 let kLaserWindUp = 0.6
 let kLaserAfter = 1.6
 /// Yazı bitince bir kez parlar (sn); sonra yazının saati durur
 let kLaserGlow = 0.6
+/// Söz yoksa: ışın ev sahibine `kLaserBlast` sn boyunca her `kLaserPulse` sn'de bir vurur
+let kLaserBlast = 1.6
+let kLaserPulse = 0.2
+let kLaserBlastTime = kLaserWindUp + kLaserBlast + kLaserAfter
 
-/// Lazerin yazacağı söz: tek satır, en çok `kLaserMaxLetters` harf (ağdan gelen kısaltılır), boşsa "Hahaha"
-func laserWords(_ text: String) -> String {
+/// Lazerin ve makinelinin yazacağı söz: tek satır, en çok `kLaserMaxLetters` harf (ağdan gelen kısaltılır); boşsa nil
+/// (yazmadan doğrudan ev sahibine sıkarlar)
+func laserText(_ text: String) -> String? {
     let s = VisitNames.clean(text, max: kLaserMaxLetters).trimmingCharacters(in: .whitespaces)
-    return s.isEmpty ? kLaserDefault : s
+    return s.isEmpty ? nil : s
 }
 
-/// Gönderirken: mesaj lazere sığmıyorsa gösterilecek neden, sığıyorsa nil
-func laserProblem(_ text: String) -> String? {
+/// Yazılacak söz, boşsa örnek söz (önizlemeler)
+func laserWords(_ text: String) -> String { laserText(text) ?? kLaserDefault }
+
+/// Gönderirken: mesaj yazan harekete (lazer, makineli) sığmıyorsa gösterilecek neden, sığıyorsa nil
+func laserProblem(_ text: String, move: VisitAction = .laser) -> String? {
     let n = VisitNames.clean(text, max: 60).count
-    return n > kLaserMaxLetters ? "Lazer en çok \(kLaserMaxLetters) harf yazar, mesajın \(n) harf: kısalt ✂️" : nil
+    return n > kLaserMaxLetters ? "\(move.title) en çok \(kLaserMaxLetters) harf yazar, mesajın \(n) harf: kısalt ✂️" : nil
 }
 
 /// Yazma süresi: harf başına 0,3 sn (en az 1,8, en çok 6,6)
@@ -195,10 +203,35 @@ func laserNeon(_ g: GraphicsContext, _ path: Path, flash: CGFloat, glow: Graphic
     g.fill(path, with: .color(hex(0xFFE6EB)))
 }
 
-/// Ekranda kalan lazer yazısı. Yazılırken saati işler (ışının ucu geçtikçe harf hemen belirir), sonra durur (boşta işlemci harcamaz).
-/// Harflere tıklayınca dağılıp silinir (yazının boş yerleri tıklamayı alttaki pencereye geçirir)
-struct LaserTextView: View {
-    let glyphs: LaserGlyphs
+/// Ekrana yazılan yazının şekli: lazer ya da makinelinin kurşun delikleri (pencere, izleme ve önizleme ortak kullanır)
+enum ScreenWriting {
+    case laser(LaserGlyphs), bullets(BulletGlyphs)
+    var size: CGSize { switch self { case .laser(let l): l.size; case .bullets(let b): b.size } }
+    var words: String { switch self { case .laser(let l): l.words; case .bullets(let b): b.words } }
+    var fontSize: CGFloat { switch self { case .laser(let l): l.fontSize; case .bullets(let b): b.fontSize } }
+    var isBullets: Bool { if case .bullets = self { true } else { false } }
+    /// Bu andan sonra çizim değişmez (saat durur): lazer bitince bir kez parlar, deliklerin koru söner
+    func settle(write: Double) -> Double { isBullets ? write + kBulletSettle : write + kLaserGlow + 0.2 }
+    func draw(_ g: GraphicsContext, e: Double, write: Double) {
+        switch self {
+        case .laser(let l): drawLaserText(g, l, e: e, write: write)
+        case .bullets(let b): drawBulletText(g, b, e: e, write: write)
+        }
+    }
+}
+
+/// Ekranda kalan yazının şekli ve saati (izleyene giden karede yeniden kurulur)
+struct ScreenMark {
+    let shape: ScreenWriting
+    let start: CFTimeInterval
+    let write: Double
+}
+
+/// Ekranda kalan yazı (lazer ya da kurşun delikleri). Yazılırken saati işler (ışının ucu ya da mermi geçtikçe hemen belirir),
+/// sonra durur (boşta işlemci harcamaz). Yazıya tıklayınca silinir: lazer dağılır, delikler cam kırığı gibi dökülür
+/// (yazının boş yerleri tıklamayı alttaki pencereye geçirir)
+struct WritingView: View {
+    let shape: ScreenWriting
     let write: Double
     /// Önizleme: yazmanın başından beri geçen süre (saat okunmaz)
     let fixed: Double?
@@ -209,9 +242,9 @@ struct LaserTextView: View {
     @State private var settled = false
     @State private var gone = false
 
-    /// `start`: yazmanın başladığı an (CACurrentMediaTime; ışın da bu saatle çizilir)
-    init(glyphs: LaserGlyphs, start: CFTimeInterval, write: Double, fixed: Double? = nil, onClose: @escaping () -> Void = {}) {
-        self.glyphs = glyphs
+    /// `start`: yazmanın başladığı an (CACurrentMediaTime; ışın ve mermiler de bu saatle çizilir)
+    init(_ shape: ScreenWriting, start: CFTimeInterval, write: Double, fixed: Double? = nil, onClose: @escaping () -> Void = {}) {
+        self.shape = shape
         self.write = write
         self.fixed = fixed
         self.onClose = onClose
@@ -219,22 +252,25 @@ struct LaserTextView: View {
     }
 
     var body: some View {
+        let falls = shape.isBullets
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: settled || fixed != nil)) { tl in
             let e = fixed ?? tl.date.timeIntervalSince(begin)
-            Canvas { g, _ in drawLaserText(g, glyphs, e: e, write: write) }
+            Canvas { g, _ in shape.draw(g, e: e, write: write) }
         }
-        .frame(width: glyphs.size.width, height: glyphs.size.height)
+        .frame(width: shape.size.width, height: shape.size.height)
         .onTapGesture {
-            withAnimation(.easeIn(duration: 0.3)) { gone = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { onClose() }
+            withAnimation(.easeIn(duration: falls ? 0.4 : 0.3)) { gone = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (falls ? 0.42 : 0.32)) { onClose() }
         }
         .help("Silmek için tıkla")
-        .scaleEffect(gone ? 1.15 : 1)
-        .blur(radius: gone ? 10 : 0)
+        .scaleEffect(gone && !falls ? 1.15 : 1)
+        .blur(radius: gone && !falls ? 10 : 0)
+        .rotationEffect(.degrees(gone && falls ? 4 : 0))
+        .offset(y: gone && falls ? 60 : 0)
         .opacity(gone ? 0 : 1)
         .task {
             guard fixed == nil else { return }
-            let left = write + kLaserGlow + 0.2 - Date().timeIntervalSince(begin)
+            let left = shape.settle(write: write) - Date().timeIntervalSince(begin)
             if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1e9)) }
             settled = true
         }

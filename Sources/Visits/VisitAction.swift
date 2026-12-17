@@ -56,12 +56,16 @@ struct VisitAction: Hashable {
         if owner != nil { return "Özel" }
         switch self {
         case .wave, .heart, .dance, .highFive, .hug, .gift: return "Sevimli"
-        case .boo, .pie, .poke, .bomb, .laser: return "Şaka"
+        case .boo, .pie, .poke, .bomb, .laser, .gun: return "Şaka"
         default: return "Kavga"
         }
     }
     static let groups = ["Sevimli", "Şaka", "Kavga", "Özel"]
     var cute: Bool { group == "Sevimli" }
+    /// Mesajı karşı ekrana yazan hareket (lazer, makineli): mesaj not olarak değil yazı olarak gider, en çok `kLaserMaxLetters` harf
+    var writes: Bool { self == .laser || self == .gun }
+    /// Neyle yazdığı: "Lazerle", "Kurşunla"
+    var writeWith: String { self == .gun ? "Kurşunla" : "Lazerle" }
     /// Bu hareketi bilmeyen eski sürümlere bunun yerine gönderilen (onlar bunu oynar)
     var fallback: VisitAction { move?.fallback ?? self }
     var title: String { move?.title ?? rawValue }
@@ -97,6 +101,7 @@ extension VisitAction {
     static let poke = VisitAction("poke")
     static let bomb = VisitAction("bomb")
     static let laser = VisitAction("laserText")      // "laser" eski sürümlerin kaldırılan hareketi (legacy): yumruk olur
+    static let gun = VisitAction("machineGun")
     static let fist = VisitAction("fist")
     static let slap = VisitAction("slap")
     static let nah = VisitAction("nah")
@@ -115,7 +120,8 @@ let kSharedMoves: [VisitMove] = [
     VisitMove(action: .pie, title: "Pasta at", icon: "birthday.cake.fill", duration: 3.2, fallback: .fist, run: { c, gu, t in c.guestPie(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
     VisitMove(action: .poke, title: "Dürt", icon: "hand.point.right.fill", duration: 2.8, fallback: .dance, run: { c, gu, t in c.guestPoke(gu, at: t.at, dt: t.dt, now: t.now) }),
     VisitMove(action: .bomb, title: "Bomba Oyunu", icon: "flame.fill", duration: 2.6, fallback: .pie, run: { c, gu, t in c.guestBomb(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
-    VisitMove(action: .laser, title: "Lazer", icon: "laser.burst", duration: laserActTime(kLaserDefault), fallback: .boo, run: { c, gu, t in c.guestLaser(gu, at: t.at, dt: t.dt, now: t.now) }),
+    VisitMove(action: .laser, title: "Lazer", icon: "laser.burst", duration: laserActTime(kLaserDefault), fallback: .boo, run: { c, gu, t in c.guestLaser(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
+    VisitMove(action: .gun, title: "Makineli", icon: "scope", duration: gunActTime(kLaserDefault), fallback: .boo, run: { c, gu, t in c.guestGun(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
     VisitMove(action: .fist, title: "Yumruk", icon: "hand.raised.fill", duration: 2.8, fallback: .fist),
     VisitMove(action: .slap, title: "Tokat", icon: "hand.raised.fingers.spread.fill", duration: 2.4, fallback: .fist, run: { c, gu, t in c.guestSlap(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
     VisitMove(action: .nah, title: "Nah", icon: "hand.thumbsup.fill", duration: 2.3, fallback: .nah),

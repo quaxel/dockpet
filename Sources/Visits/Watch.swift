@@ -25,6 +25,7 @@ struct WatchLaser: Codable, Equatable {
     var origin: CGPoint                   // yazı penceresinin sol altı (ekran koordinatı, y yukarı)
     var e: Double                         // yazmaya başlayalı geçen süre
     var write: Double
+    var gun: Bool? = nil                  // makinelinin kurşun delikleri (yoksa lazer)
 }
 
 /// Hedefin bir karesi
@@ -241,9 +242,9 @@ func watchCamera(focus: [CGRect], screen: CGRect, aspect: CGFloat, minWidth: CGF
 
 // MARK: Çizim
 
-/// Kareyi `cam` görüntüsünden `size`'a çizer: gece mavisi zemin, Dock şeridi, lazer yazıları, tam ekran katmanı
+/// Kareyi `cam` görüntüsünden `size`'a çizer: gece mavisi zemin, Dock şeridi, lazer ve makineli yazıları, tam ekran katmanı
 /// (misafir, baskıncılar, parçacıklar), ev sahibi; tabela pencerenin tepesinde. Çizerken karakter ve boyut hedefinki olur
-func drawWatch(_ g: inout GraphicsContext, size: CGSize, f: WatchFrame, cam: CGRect, glyphs: (WatchLaser) -> LaserGlyphs) {
+func drawWatch(_ g: inout GraphicsContext, size: CGSize, f: WatchFrame, cam: CGRect, shapes: (WatchLaser) -> ScreenWriting) {
     let (keepSize, keepChar) = (gSize, gChar)
     gSize = f.size
     gChar = f.char
@@ -257,10 +258,10 @@ func drawWatch(_ g: inout GraphicsContext, size: CGSize, f: WatchFrame, cam: CGR
     w.fill(Path(CGRect(x: 0, y: S.maxY - f.floor, width: S.width, height: max(0, f.floor - S.minY))), with: .color(hex(0xFFFFFF, 0.08)))
     w.fill(Path(CGRect(x: 0, y: S.maxY - f.floor, width: S.width, height: 2 / k)), with: .color(hex(0xFFFFFF, 0.16)))
     for l in f.lasers {
-        let lg = glyphs(l)
+        let shape = shapes(l)
         var lc = w
-        lc.translateBy(x: l.origin.x - S.minX, y: S.maxY - l.origin.y - lg.size.height)
-        drawLaserText(lc, lg, e: l.e, write: l.write)
+        lc.translateBy(x: l.origin.x - S.minX, y: S.maxY - l.origin.y - shape.size.height)
+        shape.draw(lc, e: l.e, write: l.write)
     }
     let s = f.pet
     let hud = s.raidHUD, wo = s.wideOrigin
@@ -412,7 +413,15 @@ extension PetState: Codable {
         WatchField("facing", \.facing, .snap), WatchField("look", \.look), WatchField("headDY", \.headDY),
         WatchField("brainDY", \.brainDY), WatchField("brainTilt", \.brainTilt), WatchField("mouth", \.mouth),
         WatchField("origin", \.origin),
-        WatchField("particles", \.particles) { a, _, _, dt in var p = a; integrateParticles(&p, dt); return p },   // yeni doğan bir kare geç çıkar
+        // yeni doğan bir kare geç çıkar. Mermi izleri ayrı anahtarda: eski izleyen bilmediği türü okuyamayıp bütün kareyi kaçırmasın
+        WatchField("particles", write: { s, c in
+            try c.encode(s.particles.filter { $0.kind != .tracer }, forKey: WatchKey("particles"))
+            let tracers = s.particles.filter { $0.kind == .tracer }
+            if !tracers.isEmpty { try c.encode(tracers, forKey: WatchKey("tracers")) }
+        }, read: { s, c in
+            if let p = try c.decodeIfPresent([Particle].self, forKey: WatchKey("particles")) { s.particles = p }
+            s.particles += (try? c.decodeIfPresent([Particle].self, forKey: WatchKey("tracers"))) ?? []
+        }, mix: { o, a, _, _, dt in var p = a.particles; integrateParticles(&p, dt); o.particles = p }),
         WatchField("sleep", \.sleep),
         WatchField("bored", \.bored), WatchField("yawn", \.yawn), WatchField("tapping", \.tapping),
         WatchField("charOverride", \.charOverride), WatchField("act", \.act), WatchField("tantrumTime", \.tantrumTime, .grow),

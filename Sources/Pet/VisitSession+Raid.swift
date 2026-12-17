@@ -73,10 +73,10 @@ extension VisitSession {
         guard var plan = model.raid, plan.canStart, let h = host else { return }
         if h.hasBomb { model.status = ("Önce bombadan kurtul: Bombayı birine at 💣", true); return }
         guard outgoing == nil else { model.status = ("Önce eve dön 🏠", true); return }
-        if plan.move == .laser, let why = laserProblem(model.text) { model.status = (why, true); return }
+        if plan.move.writes, let why = laserProblem(model.text, move: plan.move) { model.status = (why, true); return }
         let text = VisitNames.clean(model.text, max: 60)
         let me = RaidMember(name: VisitNames.me, char: gChar.rawValue, move: plan.move.rawValue,
-                            text: plan.move == .laser && !text.isEmpty ? text : nil)
+                            text: plan.move.writes && !text.isEmpty ? text : nil)
         let crew = [me] + plan.joined
         plan.starting = true
         model.raid = plan
@@ -136,12 +136,12 @@ extension VisitSession {
         let im = inviteModel
         if h.hasBomb { im.note = ("Önce bombadan kurtul: Bombayı birine at 💣", true); return }
         guard outgoing == nil else { im.note = ("Şu an başka bir ziyarettesin", true); return }
-        if im.move == .laser, let why = laserProblem(im.text) { im.note = (why, true); return }
+        if im.move.writes, let why = laserProblem(im.text, move: im.move) { im.note = (why, true); return }
         let text = VisitNames.clean(im.text, max: 60)
         im.sending = true
         im.note = nil
         let m = VisitMsg(t: "raidJoin", from: VisitNames.me, id: inv.id, act: im.move.rawValue,
-                         text: im.move == .laser && !text.isEmpty ? text : nil, char: gChar.rawValue, seat: inv.seat)
+                         text: im.move.writes && !text.isEmpty ? text : nil, char: gChar.rawValue, seat: inv.seat)
         net.send(m, to: inv.reply, timeout: 2.5) { [weak self] r in
             guard let self, self.invite?.id == inv.id else { return }
             im.sending = false
@@ -286,7 +286,7 @@ extension VisitSession {
         let text = VisitNames.clean(m.text ?? "", max: 60)
         plan.seats[i].state = .joined
         plan.seats[i].member = RaidMember(name: name, char: (CharKind(rawValue: m.char ?? "") ?? .fallback).rawValue, move: move.rawValue,
-                                          text: move == .laser && !text.isEmpty ? text : nil)
+                                          text: move.writes && !text.isEmpty ? text : nil)
         model.raid = plan
         host?.infoFlash("\(name) baskına katıldı ⚔️", 0xFFB547, now + 2.2)
         return VisitMsg(t: "ack")

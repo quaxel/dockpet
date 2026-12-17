@@ -64,13 +64,16 @@ struct VisitProp: Codable {
         static let gift = Kind("gift")
         static let pie = Kind("pie")
         static let bomb = Kind("bomb")
+        static let gun = Kind("gun")              // makineli (Gun.swift)
+        static let bullet = Kind("bullet")        // makineliden seken mermi
+        static let casing = Kind("casing")        // makineliden fırlayan boş kovan
     }
     var kind: Kind
     var p: CGPoint
     var rot: CGFloat = 0
     var radius: CGFloat = 0        // Dev Kalp’in o karedeki yarıçapı (1× pt)
     var tether: CGPoint?
-    var open: CGFloat = 0          // hediye: kapağın açılması 0 … 1
+    var open: CGFloat = 0          // hediye: kapağın açılması 0 … 1 · makineli: namlu alevi 0 … 1
     var alpha: CGFloat = 1
 }
 
@@ -93,7 +96,8 @@ func drawVisitProp(_ g: GraphicsContext, _ pr: VisitProp, size: CGSize, o: CGPoi
 typealias VisitPropPainter = (GraphicsContext, VisitProp) -> Void
 
 /// Bütün nesnelerin çizimi; ilk kullanımda karakter tablolarından kurulur
-let kVisitPropPainters: [VisitProp.Kind: VisitPropPainter] = CharKind.allCases.reduce(into: [.gift: paintGiftProp, .pie: paintPieProp, .bomb: paintBombProp]) { all, k in
+let kVisitPropPainters: [VisitProp.Kind: VisitPropPainter] = CharKind.allCases.reduce(into: [.gift: paintGiftProp, .pie: paintPieProp, .bomb: paintBombProp,
+                                                                                                    .gun: paintGunProp, .bullet: paintBulletProp, .casing: paintCasingProp]) { all, k in
     all.merge(k.def.props) { a, _ in a }
 }
 

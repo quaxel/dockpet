@@ -48,6 +48,7 @@ final class PetController: NSObject {
     var claudeWaiting: [String: ClaudeWait] = [:]          // session_id → bekleme
     var claudeDone: (text: String, until: CFTimeInterval)?
     var nextWaveSweat: CFTimeInterval = 0
+    var nextTing: CFTimeInterval = 0              // makineli mermisi sekince "Tıng!" (sık atışta her mermiye yazı çıkmasın)
 
     // hatırlatıcılar
     let reminders = ReminderCenter()

@@ -126,16 +126,23 @@ final class RaidTests: XCTestCase {
     }
 
     func testTheLaserWritesItsTextOnceOnItsOwnClockThenOnlyAimsAtTheHost() {
-        func gu(_ m: VisitAction) -> Guest { Guest(act: m, from: "Ayşe", text: "", hostX: 500, ground: 0, screen: CGRect(x: 0, y: 0, width: 1000, height: 800), delay: 0, now: 0) }
-        let rd = Raider(name: "Ayşe", move: .laser, gu: gu(.laser), side: 1, gap: 200, enterT: 1)
-        rd.cycle0 = 10
-        XCTAssertNil(rd.laserWriting(now: 9.9), "tur başlamadan yazmaz")
-        XCTAssertEqual(rd.laserWriting(now: 10), 0)
-        rd.cycle0 = 12.5                                                       // ev sahibi uçup kondu: tur baştan
-        XCTAssertEqual(rd.laserWriting(now: 12), 2, "yazı baştan başlamaz, sürer")
-        rd.laserDone = true
-        XCTAssertNil(rd.laserWriting(now: 13), "bitince yalnız ev sahibine sıkar")
-        XCTAssertNil(Raider(name: "Can", move: .fist, gu: gu(.fist), side: 1, gap: 200, enterT: 1).laserWriting(now: 20))
+        func gu(_ m: VisitAction, _ text: String = "Hahaha") -> Guest {
+            Guest(act: m, from: "Ayşe", text: text, hostX: 500, ground: 0, screen: CGRect(x: 0, y: 0, width: 1000, height: 800), delay: 0, now: 0)
+        }
+        for move in [VisitAction.laser, .gun] {                                // makineli de ilk turda bir kez yazar
+            let rd = Raider(name: "Ayşe", move: move, gu: gu(move), side: 1, gap: 200, enterT: 1)
+            rd.cycle0 = 10
+            XCTAssertNil(rd.writing(now: 9.9), "tur başlamadan yazmaz")
+            XCTAssertEqual(rd.writing(now: 10), 0)
+            rd.cycle0 = 12.5                                                   // ev sahibi uçup kondu: tur baştan
+            XCTAssertEqual(rd.writing(now: 12), 2, "yazı baştan başlamaz, sürer")
+            rd.writeDone = true
+            XCTAssertNil(rd.writing(now: 13), "bitince yalnız ev sahibine sıkar")
+            let quiet = Raider(name: "Can", move: move, gu: gu(move, " "), side: 1, gap: 200, enterT: 1)
+            quiet.cycle0 = 10
+            XCTAssertNil(quiet.writing(now: 11), "söz yoksa yazmadan doğrudan ev sahibine sıkar")
+        }
+        XCTAssertNil(Raider(name: "Can", move: .fist, gu: gu(.fist), side: 1, gap: 200, enterT: 1).writing(now: 20))
     }
 
     func testFlingingTheKnockoutRaiderCancelsTheKnockout() throws {

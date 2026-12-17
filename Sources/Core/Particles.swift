@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Parçacıklar
 
 struct Particle: Codable {
-    enum Kind: Codable { case mote, bubble, dust, drool, spark, sweat, zzz, shot }
+    enum Kind: Codable { case mote, bubble, dust, drool, spark, sweat, zzz, shot, tracer }
     var kind: Kind
     var p: CGPoint            // ekran (global) koordinatı, y yukarı
     var v: CGVector

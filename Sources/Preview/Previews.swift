@@ -479,7 +479,7 @@ func renderPreviews(to dir: String) {
         savePNG(ZStack(alignment: .bottomLeading) {
             Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
             Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox)
-            LaserTextView(glyphs: lg, start: 0, write: write, fixed: e).offset(x: lz.origin.x, y: -lz.origin.y)
+            WritingView(.laser(lg), start: 0, write: write, fixed: e).offset(x: lz.origin.x, y: -lz.origin.y)
         }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
     }
     do {
@@ -488,13 +488,146 @@ func renderPreviews(to dir: String) {
         func row(_ dark: Bool) -> some View {
             HStack(spacing: 0) {
                 ForEach(texts.indices, id: \.self) { i in
-                    LaserTextView(glyphs: LaserGlyphs(texts[i].0, fontSize: 52), start: 0, write: laserWriteTime(texts[i].0), fixed: texts[i].1)
+                    WritingView(.laser(LaserGlyphs(texts[i].0, fontSize: 52)), start: 0, write: laserWriteTime(texts[i].0), fixed: texts[i].1)
                 }
             }
             .padding(10)
             .background(DesktopBackdrop(dark: dark))
         }
         savePNG(VStack(spacing: 0) { row(false); row(true) }, scale: 2, to: dir, "visit_laser_text")
+    }
+    // makineli: her karakter misafirken silahı elinde (kabza avuçta), ev sahibine sıkıyor; izler uçuyor, bir mermi gövdeden
+    // seker, kovan düşüyor. Yazı sol üstte bitmiş. `visit_gun`: yazarken (yazıya dönmüş, ev sahibi deliklere bakıyor).
+    // `air`: söz yok, yazı da yok; mermiler ev sahibini havaya uçurmuş, takla atarken vurulmaya devam ediyor
+    func gunScene(_ name: String, guest gk: CharKind, writing: Bool, air: Bool = false) {
+        gSize = 1
+        gRandom = PetRandom(name)
+        let w: CGFloat = 900, h: CGFloat = 380
+        let host = PetState()
+        host.charOverride = gk == .zombie ? .blob : .zombie
+        host.origin = pt(w * 0.55 + (air ? 60 : 0), air ? 130 : 0)
+        host.wideOrigin = .zero
+        if air { host.spin = 35; host.airborne = true }
+        let gs = PetState()
+        gs.charOverride = gk
+        gs.origin = pt(w * 0.55 - kWinW * 0.62, 0)
+        func onHost(_ x: CGFloat, _ y: CGFloat) -> CGPoint {                   // gövdedeki nokta, taklasıyla
+            spunPoint(petWorld(host, x, y), pivot: pt(host.origin.x + kWinW / 2, host.origin.y + kFootPad + 50), deg: host.spin)
+        }
+        let bg = BulletGlyphs(writing ? "Toplantıya gel!" : kLaserDefault, fontSize: writing ? 56 : 44)
+        let write = laserWriteTime(bg.words), e = writing ? write * 0.55 : 30
+        let gun = GuestGun(glyphs: bg, origin: pt(writing ? 30 : 24, h - bg.size.height - 4), write: write)
+        let hf = charFX(host.charOverride ?? .fallback)
+        let face = onHost((hf.eyes[0].x + hf.eyes[1].x) / 2, (hf.eyes[0].y * 2 + hf.mouth.y) / 3)
+        let next = gun.screenPoint(bg.holes[min(bg.holes.count - 1, bg.shown(e, write: write))].p)
+        let side: CGFloat = writing ? -1 : 1
+        let aim = writing ? next : face
+        gs.facing = side
+        gs.gesture = kGunGrip; gs.gestureSide = side; gs.gestureP = 0.16
+        gs.mouth = 1.0
+        let rel = CGPoint(x: aim.x - (gs.origin.x + kWinW / 2), y: aim.y - petWorld(gs, 455, 330).y)
+        let d = max(1, hypot(rel.x, rel.y))
+        gs.look = CGPoint(x: 0.9 * rel.x / d, y: -0.9 * rel.y / d)
+        let grip = gunGrip(gk, side: side, p: 0.16)
+        let hand = pt(gs.origin.x + grip.x, gs.origin.y + grip.y)
+        let rot = gunAim(from: hand, to: aim)
+        let muzzle = gunMuzzle(hand: hand, rot: rot, k: 1)
+        func at(_ a: CGPoint, _ b: CGPoint, _ u: CGFloat) -> CGPoint { pt(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u) }
+        func tracer(to p: CGPoint, _ u: CGFloat) -> Particle {
+            Particle(kind: .tracer, p: at(muzzle, p, u), v: CGVector(dx: (p.x - muzzle.x) / 0.15, dy: (p.y - muzzle.y) / 0.15),
+                     age: 0.15 * u, life: 0.15, size: 1.6, color: 0xFF8A3D, wide: true)
+        }
+        if writing {
+            let after = gun.screenPoint(bg.holes[min(bg.holes.count - 1, bg.shown(e, write: write) + 3)].p)
+            host.look = CGPoint(x: -0.7, y: -0.7)
+            host.mouth = 1.2
+            host.particles = [tracer(to: next, 0.8), tracer(to: after, 0.35)]
+        } else {
+            let hit = onHost(455 - 120, air ? 420 : 300), hit2 = onHost(455 + 60, 470)
+            host.look = CGPoint(x: -0.9, y: air ? -0.5 : 0.05)
+            host.mouth = 1.4
+            host.headDY = 3
+            host.particles = [tracer(to: hit2, 0.7), tracer(to: hit, 0.3),
+                              Particle(kind: .shot, p: pt(hit.x - 26, hit.y + 30), v: CGVector(dx: -300, dy: 420), age: 0.08, life: 0.6,
+                                       size: 1, color: 0, sprite: .bullet),
+                              Particle(kind: .shot, p: pt(hand.x - 20, hand.y + 30), v: CGVector(dx: -90, dy: 120), age: 0.2, life: 0.7,
+                                       size: 1, color: 0, wide: true, sprite: .casing)]
+                + (0..<5).map { i in
+                    let a = CGFloat(i) * 1.25 + 0.4
+                    return Particle(kind: .spark, p: pt(hit.x + cos(a) * 9, hit.y + sin(a) * 9), v: .zero, age: 0.1, life: 0.3, size: 2.4,
+                                    color: [0xFFF3A0, 0xFFFFFF, 0xFFB547][i % 3])
+                }
+            var ting = Particle(kind: .zzz, p: pt(hit.x - 20, hit.y + 26), v: CGVector(dx: -50, dy: 60), age: 0.15, life: 0.7, size: 12,
+                                color: 0xFFF3A0)
+            ting.glyph = "Tıng!"
+            host.particles.append(ting)
+        }
+        host.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false,
+                               prop: VisitProp(kind: .gun, p: hand, rot: rot, open: 0.9))
+        let ox = host.origin.x, oy = host.origin.y
+        savePNG(ZStack(alignment: .bottomLeading) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
+            Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox, y: -oy)
+            if !air { WritingView(.bullets(bg), start: 0, write: write, fixed: e).offset(x: gun.origin.x, y: -gun.origin.y) }
+        }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
+    }
+    for gk in CharKind.allCases { gunScene("visit_gun_\(gk.rawValue)", guest: gk, writing: false) }
+    gunScene("visit_gun", guest: .fox, writing: true)
+    gunScene("visit_gun_air", guest: .fox, writing: false, air: true)
+    do {
+        // lazer, söz yok: ışın ev sahibine kesik kesik vuruyor; ev sahibi havada takla atıyor, değdiği yerden kıvılcım, "Cız!"
+        let name = "visit_laser_blast"
+        gSize = 1
+        gRandom = PetRandom(name)
+        let w: CGFloat = 900, h: CGFloat = 380
+        let host = PetState()
+        host.charOverride = .zombie
+        host.origin = pt(w * 0.55 + 50, 110)
+        host.wideOrigin = .zero
+        host.spin = 30; host.airborne = true
+        host.mouth = 1.4
+        host.headDY = 3
+        let gs = PetState()
+        gs.charOverride = .fox
+        gs.origin = pt(w * 0.55 - kWinW * 0.62, 0)
+        gs.squint = 0.55
+        gs.mouth = 1.08
+        let hit = spunPoint(petWorld(host, 455 - 60, 380), pivot: pt(host.origin.x + kWinW / 2, host.origin.y + kFootPad + 50), deg: host.spin)
+        let fx = charFX(.fox)
+        let mid = petWorld(gs, (fx.eyes[0].x + fx.eyes[1].x) / 2, (fx.eyes[0].y + fx.eyes[1].y) / 2)
+        let d = max(1, hypot(hit.x - mid.x, hit.y - mid.y))
+        gs.look = CGPoint(x: 0.9 * (hit.x - mid.x) / d, y: -0.9 * (hit.y - mid.y) / d)
+        host.look = CGPoint(x: -0.9, y: -0.4)
+        let eyes = fx.eyes.map { petWorld(gs, $0.x + gs.look.x * 10, $0.y + gs.look.y * 10) }
+        host.particles = (0..<9).map { i in
+            let a = CGFloat(i) * 0.7 + 0.3, r = CGFloat(6 + i * 2)
+            return Particle(kind: .spark, p: pt(hit.x + cos(a) * r, hit.y + sin(a) * r), v: .zero, age: 0.1, life: 0.4, size: 2.8,
+                            color: [0xFFF3A0, 0xFF3355, 0xFFFFFF][i % 3])
+        }
+        var cz = Particle(kind: .zzz, p: pt(hit.x + 10, hit.y + 34), v: CGVector(dx: 20, dy: 90), age: 0.15, life: 0.7, size: 17,
+                          color: 0xFF3355)
+        cz.glyph = "Cız!"
+        host.particles.append(cz)
+        host.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false, beam: LaserBeam(eyes: eyes, to: hit, power: 1))
+        let ox = host.origin.x, oy = host.origin.y
+        savePNG(ZStack(alignment: .bottomLeading) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
+            Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox, y: -oy)
+        }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: dir, name)
+    }
+    do {
+        // kurşun deliği yazıları açık ve koyu masaüstünde (en uzunu 20 harf, Türkçe harflerle); sağdaki yazılıyor, son delik kıvılcımlı
+        let texts = [(kLaserDefault, 30.0), ("Toplantı başladı ağa", 30.0), (kLaserDefault, laserWriteTime(kLaserDefault) * 0.6)]
+        func row(_ dark: Bool) -> some View {
+            HStack(spacing: 0) {
+                ForEach(texts.indices, id: \.self) { i in
+                    WritingView(.bullets(BulletGlyphs(texts[i].0, fontSize: 52)), start: 0, write: laserWriteTime(texts[i].0), fixed: texts[i].1)
+                }
+            }
+            .padding(10)
+            .background(DesktopBackdrop(dark: dark))
+        }
+        savePNG(VStack(spacing: 0) { row(false); row(true) }, scale: 2, to: dir, "visit_gun_text")
     }
     // baskın: ev sahibinin iki yanında dört baskıncı ve tabela. Savunmada: yumruk yüze iniyor, pasta uçuyor, lazer dağlıyor,
     // biri fırlatılmış uçuyor. Sonda: baskıncılar kollar havada sevinir, tabelada sonuç
@@ -701,6 +834,42 @@ func renderPreviews(to dir: String) {
         m.reset(title: "Ali'nin ekranı")
         m.push(f, now: 0)
         savePNG(WatchView(m: m).frame(width: 480, height: 300), scale: 2, to: dir, name)
+    }
+    do {
+        // izleme, makineli: misafir ev sahibine sıkıyor (izler, seken mermi), kurşun deliği yazısı ekranda bitmiş
+        gSize = 1
+        gRandom = PetRandom("watch_gun")
+        let scr = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let ground = 74 - kFootPad
+        let host = PetState()
+        host.origin = pt(640, ground)
+        host.mouth = 1.4
+        host.look = CGPoint(x: -0.9, y: 0.05)
+        let gs = PetState()
+        gs.charOverride = .fox
+        gs.origin = pt(640 - kWinW * 0.62, ground)
+        gs.facing = 1; gs.mouth = 1.0
+        gs.gesture = kGunGrip; gs.gestureSide = 1; gs.gestureP = 0.16
+        let face = petWorld(host, 455, 330)
+        let grip = gunGrip(.fox, side: 1, p: 0.16)
+        let hand = pt(gs.origin.x + grip.x, gs.origin.y + grip.y)
+        let rot = gunAim(from: hand, to: face)
+        let muzzle = gunMuzzle(hand: hand, rot: rot, k: 1)
+        let hit = petWorld(host, 455 - 80, 320)
+        host.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false, prop: VisitProp(kind: .gun, p: hand, rot: rot, open: 0.9))
+        host.particles = [Particle(kind: .tracer, p: pt(muzzle.x + (hit.x - muzzle.x) * 0.6, muzzle.y + (hit.y - muzzle.y) * 0.6),
+                                   v: CGVector(dx: (hit.x - muzzle.x) / 0.15, dy: (hit.y - muzzle.y) / 0.15), age: 0.09, life: 0.15,
+                                   size: 1.6, color: 0xFF8A3D, wide: true),
+                          Particle(kind: .shot, p: pt(hit.x - 30, hit.y + 34), v: CGVector(dx: -300, dy: 420), age: 0.08, life: 0.6,
+                                   size: 1, color: 0, wide: true, sprite: .bullet)]
+        let bg = BulletGlyphs(kLaserDefault, fontSize: 64)
+        let lasers = [WatchLaser(words: bg.words, font: bg.fontSize, origin: pt(380, 420), e: 30, write: laserWriteTime(kLaserDefault), gun: true)]
+        let f = WatchFrame(t: 1, size: 1, screen: scr, floor: 74, char: .zombie, away: false, pet: host, lasers: lasers,
+                           hint: "Kurşun geçirmez miyim ben?! 😤", hintColor: 0xFF8A4A)
+        let m = WatchModel()
+        m.reset(title: "Ali'nin ekranı")
+        m.push(f, now: 0)
+        savePNG(WatchView(m: m).frame(width: 480, height: 300), scale: 2, to: dir, "watch_gun")
     }
     do {
         gRandom = PetRandom("watch_badge")

@@ -10,8 +10,9 @@ extension PetController: WatchHost {
         let vis = body.screens().first { $0.frame == scr }?.visible ?? scr
         var lasers: [WatchLaser] = []
         for np in visits.laserPanels where np.frame.intersects(scr) {
-            guard let lz = visits.laserMarks[ObjectIdentifier(np)], let start = lz.start else { continue }
-            lasers.append(WatchLaser(words: lz.glyphs.words, font: lz.glyphs.fontSize, origin: np.frame.origin, e: now - start, write: lz.write))
+            guard let m = visits.laserMarks[ObjectIdentifier(np)] else { continue }
+            lasers.append(WatchLaser(words: m.shape.words, font: m.shape.fontSize, origin: np.frame.origin, e: now - m.start, write: m.write,
+                                     gun: m.shape.isBullets ? true : nil))
         }
         // balon: yalnız karakterin kendi sözü (hatırlatıcı, Claude Code, pano ipuçları gitmez)
         var hint: String?
@@ -105,13 +106,13 @@ final class WatchModel: ObservableObject {
     private var playback = WatchPlayback()
     private var cam: CGRect?
     private var lastDraw: Double?
-    private var glyphs: [String: LaserGlyphs] = [:]
+    private var shapes: [String: ScreenWriting] = [:]
 
     func reset(title: String) {
         self.title = title
         playback = WatchPlayback()
         cam = nil; lastDraw = nil
-        glyphs.removeAll()
+        shapes.removeAll()
         phase = .connecting
         status = title.isEmpty ? nil : "Bağlanıyor…"
     }
@@ -127,17 +128,18 @@ final class WatchModel: ObservableObject {
         phase = .over
     }
 
-    func glyph(_ l: WatchLaser) -> LaserGlyphs {
-        let key = "\(l.font)|\(l.words)"
-        if let g = glyphs[key] { return g }
-        let g = LaserGlyphs(l.words, fontSize: min(64, max(12, l.font)))
-        glyphs[key] = g
-        return g
+    func shape(_ l: WatchLaser) -> ScreenWriting {
+        let gun = l.gun == true, key = "\(gun)|\(l.font)|\(l.words)"
+        if let s = shapes[key] { return s }
+        let size = min(64, max(12, l.font))
+        let s: ScreenWriting = gun ? .bullets(BulletGlyphs(l.words, fontSize: size)) : .laser(LaserGlyphs(l.words, fontSize: size))
+        shapes[key] = s
+        return s
     }
 
     func draw(_ g: inout GraphicsContext, size: CGSize, now: Double) {
         guard let f = playback.frame(now: now) else { return }
-        let target = watchCamera(focus: watchFocus(f, laserSizes: f.lasers.map { glyph($0).size }), screen: f.screen,
+        let target = watchCamera(focus: watchFocus(f, laserSizes: f.lasers.map { shape($0).size }), screen: f.screen,
                                  aspect: size.width / max(1, size.height), minWidth: kWinW * max(1, f.size) * 3.2)
         let dt = min(0.1, now - (lastDraw ?? now))
         lastDraw = now
@@ -148,7 +150,7 @@ final class WatchModel: ObservableObject {
         } else {
             cam = target
         }
-        drawWatch(&g, size: size, f: f, cam: cam ?? target, glyphs: glyph)
+        drawWatch(&g, size: size, f: f, cam: cam ?? target, shapes: shape)
     }
 }
 

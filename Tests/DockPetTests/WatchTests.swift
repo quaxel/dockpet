@@ -232,7 +232,7 @@ final class WatchTests: XCTestCase {
                                   aspect: kWatchAspect, minWidth: kWinW * 3.2)
             let view = Canvas { g, size in
                 var g = g
-                drawWatch(&g, size: size, f: f, cam: cam, glyphs: { LaserGlyphs($0.words, fontSize: $0.font) })
+                drawWatch(&g, size: size, f: f, cam: cam, shapes: { .laser(LaserGlyphs($0.words, fontSize: $0.font)) })
             }.frame(width: 480, height: 300)
             var img: CGImage?
             for _ in 0..<3 {                                        // ilk iki çizimde gradyan önbelleği oturur (savePNG)

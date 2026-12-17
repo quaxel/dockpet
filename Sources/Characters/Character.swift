@@ -174,7 +174,7 @@ func registryProblems() -> [String] {
     unique("tuhaflık", quirks)
     unique("ziyaret hareketi", kVisitMoves.map(\.move.action.rawValue))
     unique("ziyaret izi", [HostMark.soot.rawValue] + defs.flatMap { $0.marks.keys.map(\.rawValue) })
-    unique("ziyaret nesnesi", [VisitProp.Kind.gift, .pie, .bomb].map(\.rawValue) + defs.flatMap { $0.props.keys.map(\.rawValue) })
+    unique("ziyaret nesnesi", [VisitProp.Kind.gift, .pie, .bomb, .gun, .bullet, .casing].map(\.rawValue) + defs.flatMap { $0.props.keys.map(\.rawValue) })
     unique("önizleme", defs.flatMap { $0.previews.map(\.name) + $0.visitPreviews.map(\.name) })
     let fixedKeys = Set(HotkeyAction.allCases.filter { $0.owner == nil }.map(\.rawValue))    // kısayol ayarı ham değerle saklanır
     for q in quirks where fixedKeys.contains(q) { out.append("tuhaflık adı bir kısayolla çakışıyor: \(q)") }

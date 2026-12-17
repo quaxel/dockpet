@@ -3,8 +3,11 @@ import XCTest
 
 /// Lazer: yazının kuralları, süresi, yeri ve şekli (saf fonksiyonlar; pencere ve saat yok)
 final class LaserTests: XCTestCase {
-    func testWordsAreOneLineAtMostTwentyLettersAndHahahaWhenEmpty() {
-        XCTAssertEqual(laserWords(""), "Hahaha")
+    func testWordsAreOneLineAtMostTwentyLettersAndNothingWhenEmpty() {
+        XCTAssertNil(laserText(""), "söz yoksa yazmaz, doğrudan vurur")
+        XCTAssertNil(laserText("  \n "))
+        XCTAssertEqual(laserText(" Selam "), "Selam")
+        XCTAssertEqual(laserWords(""), "Hahaha", "önizlemelerin örnek sözü")
         XCTAssertEqual(laserWords("   "), "Hahaha")
         XCTAssertEqual(laserWords("Kahve\nısmarla"), "Kahve ısmarla")
         XCTAssertEqual(laserWords(String(repeating: "ğ", count: 40)).count, kLaserMaxLetters, "ağdan gelen uzun söz kesilir")
@@ -26,6 +29,8 @@ final class LaserTests: XCTestCase {
         XCTAssertEqual(laserWriteTime(String(repeating: "a", count: 20)), 6.6, accuracy: 1e-9)
         XCTAssertLessThan(laserWriteTime("abcdefg"), laserWriteTime("abcdefgh"))
         XCTAssertEqual(laserActTime(kLaserDefault), kLaserWindUp + 2.4 + kLaserAfter, accuracy: 1e-9)
+        XCTAssertEqual(kLaserBlastTime, kLaserWindUp + kLaserBlast + kLaserAfter, accuracy: 1e-9, "söz yoksa kesik kesik vurur")
+        XCTAssertEqual(Int((kLaserBlast / kLaserPulse).rounded()), 8, "sekiz darbe")
     }
 
     /// Sabit tohumlu 0 … 1 dizisi

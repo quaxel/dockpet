@@ -49,7 +49,7 @@ extension PetController {
                 gu.exitFromX = gu.x
                 let head = pt(gu.x, gu.ground + kFootPad + svgHeight(charFX(gu.s.charOverride ?? .fallback).top) + 8)
                 if let gift = gu.gift { showGift(gift, from: gu.from, at: head, screen: gu.screen) }
-                if !gu.text.isEmpty && gu.act != .laser { showNote(gu.text, from: gu.from, at: head, screen: gu.screen) }   // lazer sözü ekrana yazar
+                if !gu.text.isEmpty && !gu.act.writes { showNote(gu.text, from: gu.from, at: head, screen: gu.screen) }   // lazer, makineli sözü ekrana yazar
             }
             runGuestAct(gu, at: t - gu.enterT, dt: dt, now: now, hostHead: hostHead)
             gu.exitFromX = gu.x

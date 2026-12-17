@@ -30,6 +30,7 @@ func particleExtent(_ q: Particle) -> CGFloat {
     case .spark: return q.size * 2.5 + 2
     case .zzz: return q.size * 1.6 * max(1, CGFloat(q.glyph.count) * 0.6) + 4     // yazı genişliği
     case .shot: return 30 * max(0.6, gSize)                            // ziyaret nesnesi çizimi (drawVisitProp), dönerek
+    case .tracer: return 80                                            // mermi izi: arkasına uzanan çizgi
     }
 }
 
@@ -82,6 +83,15 @@ func drawParticles(_ g: inout GraphicsContext, size: CGSize, s: PetState, front:
                 Gradient(colors: [hex(q.color, 0.45 * a), hex(q.color, 0)]), center: c, startRadius: 0, endRadius: r * 2))
             g.fill(sparkle(c, r, rot: q.seed * 6 + q.age * 3), with: .color(hex(q.color, a)))
             g.fill(sparkle(c, r * 0.45, rot: q.seed * 6 + q.age * 3), with: .color(.white.opacity(a)))
+        case .tracer:
+            // makineli mermisinin izi: hızın tersine uzanan parlak çizgi (turuncu hale, beyaz çekirdek); soluklaşmaz, namludan taşmaz
+            let sp = max(1, hypot(q.v.dx, q.v.dy))
+            let len = min(70, sp * 0.025, q.age * sp)
+            var s = Path()
+            s.move(to: pt(lx - q.v.dx / sp * len, ly + q.v.dy / sp * len))
+            s.addLine(to: pt(lx, ly))
+            g.stroke(s, with: .color(hex(q.color, 0.45)), style: StrokeStyle(lineWidth: q.size * 3.2, lineCap: .round))
+            g.stroke(s, with: .color(hex(0xFFF6D8)), style: StrokeStyle(lineWidth: q.size, lineCap: .round))
         case .shot:
             // mermi: soluklaşmaz, sallanmaz; dönerek düz uçar (ziyaret nesnesi çizimiyle)
             drawVisitProp(g, VisitProp(kind: q.sprite, p: q.p, rot: q.age * 720 + q.seed * 360), size: size, o: o)

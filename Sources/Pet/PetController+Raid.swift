@@ -160,9 +160,9 @@ extension PetController {
         if gu.s.walking { gu.s.walkPhase += dt * 20; gu.s.facing = d > 0 ? 1 : -1 }
     }
 
-    /// Baskıncı yerinde: hareketini tur tur oynar. Lazerci ilk turda ekrana yazısını yazar, sonra ev sahibini dağlar.
+    /// Baskıncı yerinde: hareketini tur tur oynar. Lazerci ve makineli ilk turda ekrana yazısını yazar, sonra ev sahibine sıkar.
     /// Ev sahibi uçup başka yere düştüyse önce yanına koşar. Yerdeki vuruş onu uçurur; havadakine uzaktan
-    /// vuranlar (pasta, lazer, böö) da 2 puan alır
+    /// vuranlar (pasta, lazer, makineli, böö) da 2 puan alır
     private func raiderAttack(_ r: Raid, _ i: Int, _ rd: Raider, base: CGFloat, hostX: CGFloat, face: CGPoint,
                               t: Double, dt: CGFloat, now: CFTimeInterval) {
         let gu = rd.gu, gs = gu.s, k = max(0.6, gSize)
@@ -172,15 +172,20 @@ extension PetController {
         let reach = (rd.move == .boo ? 96 : visitor.def.punchReach) * gSize
         let contact = rd.move.raidMelee || rd.move == .boo ? hostX + side * reach : base
         gs.tilt = 0
-        if let c = rd.laserWriting(now: now) {                                 // ilk tur: yazıyı yerinden ayrılmadan bitirir
+        if let c = rd.writing(now: now) {                                      // ilk tur: yazıyı yerinden ayrılmadan bitirir
             gs.facing = fc
-            guestLaser(gu, at: c, dt: dt, now: now)
-            let write = gu.laser?.write ?? 2
-            if !rd.laserScored && c >= kLaserWindUp + write {
-                rd.laserScored = true
+            let windUp = rd.move == .gun ? kGunWindUp : kLaserWindUp
+            if rd.move == .gun {
+                guestGun(gu, at: c, dt: dt, now: now, hostHead: face, writeOnly: true)
+            } else {
+                guestLaser(gu, at: c, dt: dt, now: now, hostHead: face)
+            }
+            let write = (rd.move == .gun ? gu.gun?.write : gu.laser?.write) ?? 2
+            if !rd.writeScored && c >= windUp + write {
+                rd.writeScored = true
                 if r.hit(i, t: t) { raidPoint(face, k: k, points: 1) }
             }
-            if c >= kLaserWindUp + write + 0.4 { rd.laserDone = true; rd.cycle0 = now + 0.2; rd.lastHit = -1; gs.squint = 0 }
+            if c >= windUp + write + 0.4 { rd.writeDone = true; rd.cycle0 = now + 0.2; rd.lastHit = -1; gs.squint = 0 }
             return
         }
         if gu.x < min(base, contact) - 40 * k || gu.x > max(base, contact) + 40 * k {   // yerinden uzak: önce koşar
@@ -229,6 +234,26 @@ extension PetController {
             let d = max(1, hypot(face.x - mid.x, face.y - mid.y))
             gs.look = CGPoint(x: 0.9 * (face.x - mid.x) / d, y: -0.9 * (face.y - mid.y) / d)
             gu.beam = power > 0.01 ? LaserBeam(eyes: eyes, to: face, power: power) : nil
+        case .gun:
+            // kısa seri: havadaki ev sahibine yukarı nişan alır (yüzünü izler); mermiler vuruş anı çevresinde değer, seker
+            gu.x += (base - gu.x) * min(1, dt * 8)
+            if gu.fire.round != n { gu.fire.round = n; gu.fire.shots = 0 }
+            let t0 = hitAt - 0.3, per = 0.07
+            let pose = gunPose(gu, side: fc, aim: face, at: rd.writeAt == nil && n == 0 ? a : 1,
+                               raise: rd.writeAt == nil && n == 0 ? smooth01(CGFloat(a / 0.4)) : 1,
+                               lower: smooth01(CGFloat((a - hitAt - 0.3) / 0.3)) * (1 - smooth01(CGFloat((a - period + 0.35) / 0.3))),
+                               firing: a > t0 - 0.05 && a < t0 + per * Double(kRaidGunShots), dt: dt)
+            var shots = 0
+            if gu.fire.shots == 0 && a >= t0 { wideGlyph("Tak-tak!", at: petWorld(gs, 455, 80), color: 0xFFB547, size: 14 * k,
+                                                         v: CGVector(dx: 0, dy: 50), life: 0.8) }
+            while gu.fire.shots < kRaidGunShots && a >= t0 + per * Double(gu.fire.shots) {
+                gunShootHost(gu, from: pose.muzzle, face: face, now: now)
+                shots += 1
+            }
+            gunLand(gu, now: now, away: nil)
+            gunAfter(gu, pose: pose, shots: shots, smoke: a > hitAt + 0.3 && a < hitAt + 0.8, now: now, dt: dt)
+            gu.mouthT = a < hitAt + 0.3 ? 1.0 : nil
+            if a > hitAt + 0.3 { guestLaugh(gu, now: now) }
         default:
             // yumruk, tokat, dürt, böö: yerinden atılır, ev sahibinin yüzüne indirir, yerine döner
             let e = lungeEnv(a, from: 0.12, hit: hitAt, hold: hitAt + 0.22, back: min(period - 0.1, hitAt + 0.7))
@@ -412,7 +437,7 @@ extension PetController {
         case .boo: (1250, 140)
         case .slap: (1000, 650)
         case .poke: (900, 420)
-        case .pie, .laser: (850, 380)
+        case .pie, .laser, .gun: (850, 380)
         default: (1150, 560)
         }
         body.vy = up * kRaidFly * kb * CGFloat.random(in: 0.9...1.1)
@@ -447,6 +472,8 @@ extension PetController {
             (up, out) = (420, 300)
             burst(.drool, at: face, count: 8, speed: 40...140, life: 0.6...1.0, size: 3...6, colors: [0xFFF6E8, 0xFFFBF3], gravity: 320)
             state.pie = 1
+        case .gun:
+            (up, out) = (380, 260)                                             // mermiler değdiği yerde seker ("Tıng!")
         case .laser:
             (up, out) = (360, 260)
             wideGlyph("Cız!", at: p, color: 0xFF3355, size: 15 * k, v: CGVector(dx: -side * 20, dy: 50), life: 0.8)
@@ -504,6 +531,8 @@ extension PetController {
             wideGlyph("Cız!", at: p, color: 0xFF3355, size: 15 * k, v: CGVector(dx: -side * 20, dy: 50), life: 0.8)
             burst(.spark, at: face, count: 12, speed: 60...220, life: 0.2...0.5, size: 2...4, colors: [0xFFF3A0, 0xFF8A3D, 0xFFFFFF, 0xFF3355])
             if can { sqV -= 0.8; headV -= 100; brainV -= 200 }
+        case .gun:
+            if can { sqV -= 0.8; headV -= 90; brainV -= 160 }                   // mermiler değdiği yerde seker ("Tıng!")
         default:
             wideGlyph("💥", at: p, color: 0xFFB547, size: 24 * k, v: CGVector(dx: -side * 30, dy: 40), life: 0.8)
             if can { sqV -= 1.2; headV -= 160; brainV -= 220 }
@@ -536,9 +565,9 @@ extension PetController {
         rd.spin = side * 780
         gu.vy = 1250 * k
         gu.lift = max(gu.lift, 1)
-        gu.prop = nil; gu.beam = nil
+        gu.prop = nil; gu.beam = nil; gu.fire.flying.removeAll()
         gs.gesture = nil; gs.squint = 0; gs.walking = false
-        rd.laserDone = true                                                    // yarım kalan yazı kendi kendine biter
+        rd.writeDone = true                                                    // yarım kalan yazı kendi kendine biter
         let p = petWorld(gs, 455, 260)
         wideGlyph(["Aaaa!", "Uçuyorum!", "Ayyy!", "Dur be!"].randomElement()!, at: p, color: 0xFFE36B, size: 15 * max(0.6, gSize),
                   v: CGVector(dx: side * 60, dy: 70), life: 1)

@@ -93,9 +93,9 @@ struct RaidPlanView: View {
             if plan.seats.isEmpty { pickList } else { seatList }
             raidSection("Senin hareketin")
             RaidMoveGrid(selected: plan.move, disabled: plan.starting, onPick: m.onRaidMove)
-            if plan.move == .laser {
-                raidSection("Lazerle yazılacak (en çok \(kLaserMaxLetters) harf, boşsa \(kLaserDefault))")
-                ZField(placeholder: kLaserDefault, text: $m.text)
+            if plan.move.writes {
+                raidSection("\(plan.move.writeWith) yazılacak (en çok \(kLaserMaxLetters) harf, boşsa yazmadan vurur)")
+                ZField(placeholder: "Ör. Toplantıya gel!", text: $m.text)
                     .onChange(of: m.text) { _, v in if v.count > 60 { m.text = String(v.prefix(60)) } }
             }
             if plan.seats.isEmpty {
@@ -216,8 +216,8 @@ struct RaidInviteView: View {
             } else {
                 raidSection("Hareketin")
                 RaidMoveGrid(selected: m.move, disabled: m.sending, onPick: { m.move = $0 })
-                if m.move == .laser {
-                    ZField(placeholder: "Lazerle yazılacak (boşsa \(kLaserDefault))", text: $m.text)
+                if m.move.writes {
+                    ZField(placeholder: "\(m.move.writeWith) yazılacak (boşsa yazmadan vurur)", text: $m.text)
                         .onChange(of: m.text) { _, v in if v.count > 60 { m.text = String(v.prefix(60)) } }
                 }
                 if let n = m.note { raidNote(n) }

@@ -3,23 +3,24 @@ import SwiftUI
 extension PetController {
     // MARK: Lazer (yazının şekli, çizimi ve ışın Laser.swift'te)
 
-    /// Lazer: misafir gözlerini kısar, gözleri kızarır; ışın ekranın rastgele bir yerine sözü harf harf yazar (boşsa "Hahaha").
-    /// Ev sahibi kalemi gözüyle izler, yazı bitince sinirlenir; misafir kıkırdar. Yazı tıklanana kadar ekranda kalır
-    func guestLaser(_ gu: Guest, at: Double, dt: CGFloat, now: CFTimeInterval) {
+    /// Lazer: misafir gözlerini kısar, gözleri kızarır; ışın ekranın rastgele bir yerine sözü harf harf yazar. Ev sahibi kalemi
+    /// gözüyle izler, yazı bitince sinirlenir; misafir kıkırdar. Yazı tıklanana kadar ekranda kalır. Söz yoksa yazmaz: ışın ev
+    /// sahibine kesik kesik vurur (`laserBlast`)
+    func guestLaser(_ gu: Guest, at: Double, dt: CGFloat, now: CFTimeInterval, hostHead: CGPoint) {
         let gs = gu.s, k = max(0.6, gSize)
-        if gu.laser == nil { gu.laser = planLaser(gu) }
-        guard var lz = gu.laser else { return }
+        if gu.laser == nil, laserText(gu.text) != nil { gu.laser = planLaser(gu) }
+        if gu.once(200, at > 0.05) {
+            wideGlyph("Pıvvv!", at: petWorld(gs, 455, 80), color: 0xFF3355, size: 15 * k, v: CGVector(dx: 0, dy: 50), life: 1)
+        }
+        guard var lz = gu.laser else { laserBlast(gu, at: at, now: now, hostHead: hostHead); return }
         let fire = at - kLaserWindUp                                            // yazmanın başından beri
         let power = smooth01(CGFloat(at / kLaserWindUp)) * (1 - smooth01(CGFloat((fire - lz.write) / 0.2)))
         gs.squint = 0.55 * power                                               // gözlerini kısar
         gu.mouthT = 1.08
-        if gu.once(200, at > 0.05) {
-            wideGlyph("Pıvvv!", at: petWorld(gs, 455, 80), color: 0xFF3355, size: 15 * k, v: CGVector(dx: 0, dy: 50), life: 1)
-        }
         if lz.start == nil && fire >= 0 {
             lz.start = now - fire
             gu.laser = lz
-            showLaserMark(lz)
+            showScreenMark(.laser(lz.glyphs), origin: lz.origin, start: lz.start ?? now, write: lz.write)
         }
         let pen = lz.screenPoint(lz.glyphs.pen(CGFloat(max(0, min(1, fire / lz.write)))))
         let eyes = charFX(gs.charOverride ?? .fallback).eyes.map { petWorld(gs, $0.x + gs.look.x * 10, $0.y + gs.look.y * 10) }
@@ -50,6 +51,52 @@ extension PetController {
         if fire > lz.write + 0.2 { guestLaugh(gu, now: now) }
     }
 
+    /// Söz yoksa: gözler ısınınca ışın ev sahibinin gövdesine `kLaserBlast` sn boyunca her `kLaserPulse` sn'de bir vurur
+    /// ("Cız!"). Her darbe kıvılcım saçar ve ev sahibini biraz daha uçurur; ışın uçan ev sahibini izler. Sonra misafir güler
+    func laserBlast(_ gu: Guest, at: Double, now: CFTimeInterval, hostHead: CGPoint) {
+        let gs = gu.s, k = max(0.6, gSize)
+        let fire = at - kLaserWindUp                                            // ilk darbeden beri
+        let pulses = Int((kLaserBlast / kLaserPulse).rounded())
+        let i = Int(floor(fire / kLaserPulse))                                  // şu anki darbe
+        let on = fire >= 0 && i < pulses && fire - Double(i) * kLaserPulse < kLaserPulse * 0.6
+        let warm = smooth01(CGFloat(at / kLaserWindUp)) * (1 - smooth01(CGFloat((fire - kLaserBlast) / 0.2)))
+        gs.squint = 0.55 * warm
+        gu.mouthT = 1.08
+        let jitter = pt(455 + (gunNoise(i, 40) - 0.5) * 220, 300 + gunNoise(i, 41) * 200)   // her darbe gövdede başka yere
+        let target = outgoing == nil ? hostPoint(jitter) : hostAim(hostHead)
+        let eyes = charFX(gs.charOverride ?? .fallback).eyes.map { petWorld(gs, $0.x + gs.look.x * 10, $0.y + gs.look.y * 10) }
+        let n = CGFloat(max(1, eyes.count))
+        let mid = eyes.reduce(CGPoint.zero) { pt($0.x + $1.x / n, $0.y + $1.y / n) }
+        let d = max(1, hypot(target.x - mid.x, target.y - mid.y))
+        gs.facing = target.x >= gu.x ? 1 : -1
+        gs.look = CGPoint(x: 0.9 * (target.x - mid.x) / d, y: -0.9 * (target.y - mid.y) / d)
+        let power = on ? 1 : warm * 0.18                                        // darbe arasında gözler hafif yanar
+        gu.beam = power > 0.01 && fire >= -0.05 ? LaserBeam(eyes: eyes, to: target, power: power) : nil
+        if on && gu.once(210 + i, true) {
+            gu.sqV += 0.4
+            guard outgoing == nil else { return }                               // ev sahibi evde değil: ışın boşluğa
+            if i % 2 == 0 {                                                     // ev sahibinin önünde (efekt katmanı arkasında)
+                hitGlyph(["Cız!", "Vızz!", "Cız!"][i / 2 % 3], at: pt(target.x + .random(in: -20...20) * k, target.y + 30 * k),
+                         color: 0xFF3355, size: 17 * k, v: CGVector(dx: .random(in: -40...40), dy: 90), life: 0.7)
+            }
+            burst(.spark, at: target, count: 10, speed: 120...420, life: 0.2...0.5, size: 2...4.5, colors: [0xFFF3A0, 0xFF3355, 0xFFFFFF],
+                  gravity: 500)
+            knockHost(away: -gu.dir, n: i)
+            if !state.dragging { sqV += 0.4; headV += (target.x > petFrame.midX ? -1 : 1) * 80 }
+        }
+        if on && outgoing == nil && !state.dragging {                           // ev sahibi gözlerine bakar, ağzı açık
+            hostWatch(mid, face: hostAim(hostHead), mouth: 1.4, now: now)
+        }
+        if gu.once(201, fire >= kLaserBlast + 0.15) {
+            gu.sqV += 1
+            if outgoing == nil && !state.dragging {
+                addAnger(0.15, reason: .poke)
+                flash = (["Lazerle mi vurdun?! 😤", "Cızırdadım! 😳", "Gözlerinden ışın mı çıkıyor?! 😤"].randomElement()!, 0xFF8A4A, now + 2.4)
+            }
+        }
+        if fire > kLaserBlast + 0.2 { guestLaugh(gu, now: now) }
+    }
+
     /// Yazının şekli ve yeri: misafirin geldiği ekranın görünür alanında, karakterlerin üstünde,
     /// öbür lazer yazılarına, notlara ve hediyeye binmeden
     func planLaser(_ gu: Guest) -> GuestLaser {
@@ -62,11 +109,10 @@ extension PetController {
         return GuestLaser(glyphs: glyphs, origin: o, write: laserWriteTime(words))
     }
 
-    /// Lazer yazısını ekrana koyar: kendi penceresinde yazılır, bir kez parlar ve tıklanana kadar kalır (en eskisi `kMaxLaserMarks`'ta kalkar)
-    func showLaserMark(_ lz: GuestLaser) {
-        guard let start = lz.start else { return }
+    /// Lazer ya da makineli yazısını ekrana koyar: kendi penceresinde yazılır ve tıklanana kadar kalır (en eskisi `kMaxLaserMarks`'ta kalkar)
+    func showScreenMark(_ shape: ScreenWriting, origin: CGPoint, start: CFTimeInterval, write: Double) {
         if visits.laserPanels.count >= kMaxLaserMarks { closeLaserMark(visits.laserPanels[0]) }   // ağdan sınırsız yazı gelip ekranı doldurmasın
-        let frame = NSRect(origin: lz.origin, size: lz.glyphs.size)
+        let frame = NSRect(origin: origin, size: shape.size)
         let np = KeyPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         np.isOpaque = false
         np.backgroundColor = .clear
@@ -74,13 +120,13 @@ extension PetController {
         np.level = .statusBar
         np.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         np.hidesOnDeactivate = false
-        np.contentView = NSHostingView(rootView: LaserTextView(glyphs: lz.glyphs, start: start, write: lz.write,
-                                                               onClose: { [weak self, weak np] in if let np { self?.closeLaserMark(np, erased: true) } }))
+        np.contentView = NSHostingView(rootView: WritingView(shape, start: start, write: write,
+                                                             onClose: { [weak self, weak np] in if let np { self?.closeLaserMark(np, erased: true) } }))
         np.onCancel = { [weak self, weak np] in if let np { self?.closeLaserMark(np) } }
         np.setFrame(frame, display: false)
         np.orderFrontRegardless()
         visits.laserPanels.append(np)
-        visits.laserMarks[ObjectIdentifier(np)] = lz
+        visits.laserMarks[ObjectIdentifier(np)] = ScreenMark(shape: shape, start: start, write: write)
     }
 
     /// `erased`: kullanıcı tıklayıp sildi (karakter sevinir)

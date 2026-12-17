@@ -4,7 +4,9 @@ import SwiftUI
 // MARK: - Baskın: kurucu ağdakileri davet eder, kabul edenlerle birlikte bir Mac'e saldırır; hedef 20 sn tıklayarak savunur
 
 /// Baskında oynanan hareketler (her katılan kendisininkini seçer)
-let kRaidMoves: [VisitAction] = [.fist, .slap, .pie, .poke, .boo, .laser]
+let kRaidMoves: [VisitAction] = [.fist, .slap, .pie, .poke, .boo, .laser, .gun]
+/// Baskında makinelinin bir turda sıktığı mermi
+let kRaidGunShots = 5
 /// Kurucu dahil en çok ve en az baskıncı
 let kRaidMax = 5
 let kRaidMin = 2
@@ -59,6 +61,7 @@ func raidCycle(_ m: VisitAction) -> (period: Double, hit: Double) {
     case .poke: return (1.6, 0.6)
     case .boo: return (2.6, 0.35)
     case .laser: return (2.2, 1.0)
+    case .gun: return (1.8, 0.9)
     default: return (1.9, 0.75)
     }
 }
@@ -171,9 +174,9 @@ final class Raider {
     var lastHit = -1                        // vuruşu sayılan son tur
     var hits = 0
     var vx: CGFloat = 0, spin: CGFloat = 0  // fırlatılınca
-    var laserDone = false                   // lazer ilk turda ekrana yazar, sonra ev sahibini dağlar
-    var laserScored = false
-    var laserAt: CFTimeInterval?            // yazıya başladığı an (yazının kendi saati)
+    var writeDone = false                   // lazer, makineli ilk turda ekrana yazar, sonra yalnız ev sahibine sıkar
+    var writeScored = false
+    var writeAt: CFTimeInterval?            // yazıya başladığı an (yazının kendi saati)
     var air = false                         // ev sahibi havada: kendi tarzıyla yukarı saldırır (yakın dövüşen zıplar)
     var jumpAt: CFTimeInterval?             // havadaki ev sahibine zıpladı (o an)
     var nextJump: CFTimeInterval = 0        // bir sonraki zıplama en erken
@@ -182,13 +185,13 @@ final class Raider {
         self.name = name; self.move = move; self.gu = gu; self.side = side; self.gap = gap; self.enterT = enterT
     }
 
-    /// Lazerci ilk turda ekrana yazısını bir kez yazar; yazmaya başladığından beri geçen süre, yazmıyorsa nil. Yazının saati
-    /// saldırı turlarından ayrı: ev sahibi uçup konunca tur (`cycle0`) baştan başlar, yazı baştan başlamaz. Bitince
-    /// (`laserDone`) lazer yalnız ev sahibine sıkılır
-    func laserWriting(now: CFTimeInterval) -> Double? {
-        guard move == .laser, !laserDone else { return nil }
-        if laserAt == nil && now >= cycle0 { laserAt = now }
-        return laserAt.map { now - $0 }
+    /// Lazerci ve makineli ilk turda ekrana yazısını bir kez yazar; yazmaya başladığından beri geçen süre, yazmıyorsa nil.
+    /// Yazının saati saldırı turlarından ayrı: ev sahibi uçup konunca tur (`cycle0`) baştan başlar, yazı baştan başlamaz.
+    /// Bitince (`writeDone`) ya da söz yoksa yalnız ev sahibine sıkar
+    func writing(now: CFTimeInterval) -> Double? {
+        guard move.writes, !writeDone, laserText(gu.text) != nil else { return nil }   // söz yoksa yazmadan sıkar
+        if writeAt == nil && now >= cycle0 { writeAt = now }
+        return writeAt.map { now - $0 }
     }
 }
 

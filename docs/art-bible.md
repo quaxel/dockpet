@@ -272,6 +272,7 @@ Ayarlardaki karakter paneli, ziyaret paneli, kısayollar, baş dönmesi yıldız
 | `visit_bandage_x` | Morluk göz altında, yara bandı yanakta; ikisi de yüzün içinde, ağızda ya da kulakta değil |
 | `visit_punch_x`, `visit_highfive_…`, `visit_poke_…` | Yumruk ve parmak yüze değiyor, avuçlar buluşuyor |
 | `visit_laser_x` | Işın iki gözün ortasından çıkıyor, kaşta ya da yanakta değil |
+| `visit_gun_x` | Yumruk silahın kabzasını kavrıyor (silah havada ya da kolun gerisinde değil), namlu ev sahibine dönük |
 | `visit_hug_x_pati`, `visit_hug_x_komiser`, `visit_hug_x_blob` | İki el de yandakinin omzunda ya da üst kolunda; yüzde, gözde ya da havada değil |
 | `x_win_lean`, `x_win_peek`, `x_win_push`, `x_win_knocked` (zombide önek yok) | Sırtını pencere kenarına vermiş; kenardan bakarken sallayan el pencerenin dışında görünüyor; açık avuç pencere kenarına değiyor; devrilirken takla atıyor |
 | `settings_characters` | Karakter kartı panelde düzgün |

@@ -430,7 +430,7 @@ final class VisitSessionTests: XCTestCase {
         XCTAssertEqual(receive(visit("boo", move: "laserText", char: "fox")).t, "ack")
         var g = try XCTUnwrap(visits.guest)
         XCTAssertEqual(g.act, .laser)
-        XCTAssertEqual(g.actT, laserActTime(kLaserDefault), accuracy: 1e-9, "söz yoksa Hahaha yazar")
+        XCTAssertEqual(g.actT, kLaserBlastTime, accuracy: 1e-9, "söz yoksa yazmaz, ev sahibine kesik kesik vurur")
         guestLeaves()
         t += 10
         XCTAssertEqual(receive(visit("boo", move: "laserText", text: String(repeating: "a", count: 50))).t, "ack")
