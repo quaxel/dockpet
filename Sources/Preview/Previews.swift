@@ -121,6 +121,42 @@ func hanging(_ k: CharKind, _ sx: CGFloat, _ sy: CGFloat, _ hang: CGFloat, _ lim
         s.hang = hang; s.hangLimb = limb
     }
 }
+/// Üzgün hareketin bir anı bütün ekranıyla (misafir solda): duruş ve su uygulamadakiyle aynı fonksiyonlardan
+struct SadStill: View {
+    let name: String, act: VisitAction, at: Double, guest: CharKind, host: CharKind
+    var w: CGFloat = 900, h: CGFloat = 380, dark = false
+    var body: some View {
+        gSize = 1
+        gRandom = PetRandom(name)
+        let floor: CGFloat = 46, k = kWinW * 0.62                              // altta Dock payı
+        let s = PetState(), gs = PetState()
+        s.charOverride = host
+        s.origin = pt(w * 0.55, floor)
+        s.look = CGPoint(x: -0.9, y: 0.2)
+        gs.charOverride = guest
+        gs.origin = pt(w * 0.55 - k, floor)
+        if act == .cry {
+            setCry(gs, at: at, dir: -1)
+            let p = cryPose(at), f = TearFlood(age: at, bottom: 0, floor: floor + kFootPad, depth: kCryDepth)
+            gs.mouth = p.mouth
+            gs.origin.y += f.lift(gs.origin.x + kWinW / 2, lying: p.lying, k: 1)
+            s.flood = f
+            s.bodyInFx = floodLevel(at) > 0.01
+            s.sad = smooth01(CGFloat((at - 3.4) * 2.4)) * (1 - smooth01(CGFloat((at - kCryTime + 1) * 2.4)))
+        } else {
+            setPuppy(gs, at: at, face: 1)
+            gs.mouth = kSadMouth
+            s.gaze = puppyGaze(at: at, guest: gs, screen: CGRect(x: 0, y: 0, width: w, height: h))
+            s.sad = smooth01(CGFloat((at - kGazeStart - 3.1) * 2.4)) * (1 - smooth01(CGFloat((at - kPuppyTime + 0.6) * 2.4)))
+        }
+        s.mouth = s.sad > 0 ? kSadMouth : 0.8
+        s.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false)
+        return ZStack(alignment: .bottomLeading) {
+            Canvas { g, size in drawScreenFx(&g, size: size, t: at, s: s) }.frame(width: w, height: h)
+            Canvas { g, size in renderScene(&g, size: size, t: at, s: s) }.frame(width: kWinW, height: kWinH).offset(x: s.origin.x, y: -s.origin.y)
+        }.frame(width: w, height: h).background(DesktopBackdrop(dark: dark))
+    }
+}
 func raiseHand(_ s: PetState, _ k: PetGesture) { s.gesture = k; s.gestureP = 0.16 }
 let hugBoth: MoveSetup = { h, g in g.hug = 1; g.hugSide = 1; h.hug = 1; h.hugSide = -1; g.tilt = 6; h.tilt = -6; return (kHugReach, nil) }
 // Erpiliç'in yumurtaları elinden çıkar: misafirin ortası ve elindeki nokta (guestEggToss / guestEggBarrage ile aynı)
@@ -445,6 +481,20 @@ func renderPreviews(to dir: String) {
             Canvas { g, size in drawScreenFx(&g, size: size, t: 1, s: host) }.frame(width: w, height: h)
             Canvas { g, size in renderScene(&g, size: size, t: 1, s: host) }.frame(width: kWinW, height: kWinH).offset(x: ox)
         }.frame(width: w, height: h).background(Color(white: 0.82)), scale: 2, to: write ? dir : nil, name)
+    }
+    // üzgün hareketler: her karakter ağlayıp suyun üstünde yatarken ve yavru bakarken; `visit_cry`, `visit_puppy`: sahnenin öbür anları
+    for gk in CharKind.allCases {
+        let hk: CharKind = gk == .zombie ? .blob : .zombie
+        savePNG(SadStill(name: "visit_cry_\(gk.rawValue)", act: .cry, at: 5, guest: gk, host: hk), scale: 2, to: dir, "visit_cry_\(gk.rawValue)")
+        savePNG(SadStill(name: "visit_puppy_\(gk.rawValue)", act: .puppyEyes, at: kGazeStart + 3.2, guest: gk, host: hk, h: 640), scale: 1.5, to: dir, "visit_puppy_\(gk.rawValue)")
+        savePNG(SadStill(name: "visit_sad_\(gk.rawValue)", act: .cry, at: 5, guest: .pati, host: gk), scale: 2, to: dir, "visit_sad_\(gk.rawValue)")
+    }
+    for (name, act, at) in [("visit_cry_wail", VisitAction.cry, 1.9), ("visit_cry_drain", .cry, 7.0), ("visit_puppy_closed", .puppyEyes, kGazeStart + 0.85),
+                            ("visit_puppy_opening", .puppyEyes, kGazeStart + 1.3), ("visit_puppy_tears", .puppyEyes, kGazeStart + 4.1)] {
+        for dark in [false, true] {
+            let full = name + (dark ? "_dark" : "")
+            savePNG(SadStill(name: full, act: act, at: at, guest: .pati, host: .fox, w: 1280, h: 760, dark: dark), scale: 1, to: dir, full)
+        }
     }
     // lazer: her karakter misafirken ışın iki gözünden (göz çapaları) yazının ucuna gider; yazı yarıda, ev sahibi kaleme bakar
     for gk in CharKind.allCases {

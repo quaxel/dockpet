@@ -56,12 +56,22 @@ struct VisitAction: Hashable {
         if owner != nil { return "Özel" }
         switch self {
         case .wave, .heart, .dance, .highFive, .hug, .gift: return "Sevimli"
+        case .cry, .puppyEyes: return "Üzgün"
         case .boo, .pie, .poke, .bomb, .laser, .gun: return "Şaka"
         default: return "Kavga"
         }
     }
-    static let groups = ["Sevimli", "Şaka", "Kavga", "Özel"]
+    static let groups = ["Sevimli", "Üzgün", "Şaka", "Kavga", "Özel"]
     var cute: Bool { group == "Sevimli" }
+    var sad: Bool { group == "Üzgün" }
+    /// Misafir hareketine başlayınca ev sahibinin üstünde çıkan haber
+    func news(from: String) -> String {
+        switch self {
+        case .cry: return "\(from) ağlıyor 😢"
+        case .puppyEyes: return "\(from) gözünün içine bakıyor 🥺"
+        default: return "\(from): " + title + (cute ? " 💕" : "!")
+        }
+    }
     /// Mesajı karşı ekrana yazan hareket (lazer, makineli): mesaj not olarak değil yazı olarak gider, en çok `kLaserMaxLetters` harf
     var writes: Bool { self == .laser || self == .gun }
     /// Neyle yazdığı: "Lazerle", "Kurşunla"
@@ -70,8 +80,8 @@ struct VisitAction: Hashable {
     var fallback: VisitAction { move?.fallback ?? self }
     var title: String { move?.title ?? rawValue }
     var icon: String { move?.icon ?? "sparkles" }
-    /// Panel rengi: özel hareket sahibinin rengi; sevimli pembe, şaka sarı, kavga turuncu
-    var color: UInt32 { owner.map { $0.burst[0] } ?? (cute ? 0xFF9EE0 : (group == "Şaka" ? 0xFFD84A : 0xFF8A4A)) }
+    /// Panel rengi: özel hareket sahibinin rengi; sevimli pembe, üzgün mavi, şaka sarı, kavga turuncu
+    var color: UInt32 { owner.map { $0.burst[0] } ?? (cute ? 0xFF9EE0 : sad ? 0x8FD3FF : (group == "Şaka" ? 0xFFD84A : 0xFF8A4A)) }
     /// Karşı ekranda hareketin süresi (yürüme hariç)
     var actDuration: Double { move?.duration ?? 3 }
 }
@@ -96,6 +106,8 @@ extension VisitAction {
     static let highFive = VisitAction("highFive")
     static let hug = VisitAction("hug")
     static let gift = VisitAction("gift")
+    static let cry = VisitAction("cry")
+    static let puppyEyes = VisitAction("puppyEyes")
     static let boo = VisitAction("boo")
     static let pie = VisitAction("pie")
     static let poke = VisitAction("poke")
@@ -116,6 +128,8 @@ let kSharedMoves: [VisitMove] = [
     VisitMove(action: .highFive, title: "Çak bir beşlik", icon: "hands.clap.fill", duration: 2.4, fallback: .wave, run: { c, gu, t in c.guestHighFive(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
     VisitMove(action: .hug, title: "Sarıl", icon: "figure.2.arms.open", duration: 3.2, fallback: .heart, run: { c, gu, t in c.guestHug(gu, at: t.at, dt: t.dt, now: t.now) }),
     VisitMove(action: .gift, title: "Hediye", icon: "gift.fill", duration: 3.4, fallback: .heart, run: { c, gu, t in c.guestGift(gu, at: t.at, dt: t.dt, now: t.now) }),
+    VisitMove(action: .cry, title: "Ağla", icon: "cloud.rain.fill", duration: kCryTime, fallback: .heart, run: { c, gu, t in c.guestCry(gu, at: t.at, now: t.now) }),
+    VisitMove(action: .puppyEyes, title: "Yavru bakış", icon: "eyes", duration: kPuppyTime, fallback: .heart, run: { c, gu, t in c.guestPuppyEyes(gu, at: t.at, now: t.now) }),
     VisitMove(action: .boo, title: "Böö!", icon: "theatermasks.fill", duration: 2.8, fallback: .dance, run: { c, gu, t in c.guestBoo(gu, at: t.at, dt: t.dt, now: t.now) }),
     VisitMove(action: .pie, title: "Pasta at", icon: "birthday.cake.fill", duration: 3.2, fallback: .fist, run: { c, gu, t in c.guestPie(gu, at: t.at, dt: t.dt, now: t.now, hostHead: t.hostHead) }),
     VisitMove(action: .poke, title: "Dürt", icon: "hand.point.right.fill", duration: 2.8, fallback: .dance, run: { c, gu, t in c.guestPoke(gu, at: t.at, dt: t.dt, now: t.now) }),

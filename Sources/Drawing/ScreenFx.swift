@@ -54,7 +54,9 @@ func drawScreenFx(_ g: inout GraphicsContext, size: CGSize, t: Double, s: PetSta
     }
     for b in s.balloons { drawBalloon(g, at: pt(b.p.x - o.x, size.height - (b.p.y - o.y)), r: b.r, color: b.color, sway: sin(b.age * 1.4 + b.phase)) }
     if let h = s.balloonHUD { drawBalloonHUD(g, at: pt(h.at.x - o.x, size.height - (h.at.y - o.y)), h) }
-    if let gd = s.guest { drawGuest(&g, size: size, t: t, gd: gd, o: o) }
+    if let z = s.gaze { drawGaze(g, z, size: size, o: o) }                                // yavru bakış: karakterlerin arkasında
+    if let f = s.flood { drawFlood(g, f, size: size, o: o, front: false) }
+    if let gd = s.guest { drawGuest(&g, size: size, t: t, gd: gd, o: o, flood: s.flood) }
     for gd in s.raiders { drawGuest(&g, size: size, t: t, gd: gd, o: o) }
     if let h = s.raidHUD { drawRaidHUD(g, h, size: size, o: o) }
     if let b = s.watchBadge { drawWatchBadge(g, b, size: size, o: o) }
@@ -65,6 +67,10 @@ func drawScreenFx(_ g: inout GraphicsContext, size: CGSize, t: Double, s: PetSta
         pg.translateBy(x: s.origin.x - o.x + s.slide, y: size.height - (s.origin.y - o.y) - w.height)
         drawPetBody(pg, size: w, t: t, s: s, front: false)
         drawPetBody(pg, size: w, t: t, s: s, front: true)
+    }
+    if let f = s.flood {                                                                 // gözyaşı ikisinin de önünde: bele kadar içindeler
+        drawFlood(g, f, size: size, o: o, front: true)
+        drawTearRain(g, f, size: size, o: o)
     }
     // pencereden taşan parçacıkların yalnız dışarıdaki kısmı: içini pet penceresi çiziyor (önde/arkada sırası korunur)
     var sg = g

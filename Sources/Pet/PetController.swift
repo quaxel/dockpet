@@ -31,6 +31,8 @@ final class PetController: NSObject {
     var danceUntil: CFTimeInterval = 0         // misafirle düet dans
     var greetUntil: CFTimeInterval = 0         // el sallar: hoş geldin, veda, misafir, pencereden ce-ee
     var dizzyUntil: CFTimeInterval = 0
+    var sadUntil: CFTimeInterval = 0           // üzgün misafire dayanamaz: gözleri dolar (`state.sad`)
+    var hostHeart: CFTimeInterval = 0          // üzgün misafire uçan sıradaki kalp
 
     // radyal menü
     var menuIsOpen = false

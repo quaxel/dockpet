@@ -378,7 +378,7 @@ final class VisitSession {
         if t >= gu.total {
             guest = nil
             host?.visitCue(.guestLeft, now: now)
-            host?.infoFlash(gu.act.cute ? "Güle güle \(gu.from) 👋" : "Hıh, gitti… 😤", 0xB49CFF, now + 2.2)
+            host?.infoFlash(gu.act.cute || gu.act.sad ? "Güle güle \(gu.from) 👋" : "Hıh, gitti… 😤", 0xB49CFF, now + 2.2)
             return
         }
         host?.guestTick(gu, t: t, waiting: waiting, dt: dt, now: now)

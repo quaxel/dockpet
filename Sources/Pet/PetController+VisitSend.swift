@@ -57,6 +57,7 @@ extension PetController: VisitHost {
             showGift(gift, from: from, at: pt(f.midX, f.minY + kFootPad + svgHeight(charFX().top) + 8), screen: body.currentScreen(for: f).frame)
         case .guestLeft:
             state.guest = nil
+            endSadAct()
         case .raidInvite:
             showRaidInvite()
         case .raidInviteClosed:

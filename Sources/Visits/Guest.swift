@@ -29,6 +29,7 @@ final class Guest {
     var x: CGFloat
     var exitFromX: CGFloat
     var lift: CGFloat = 0, vy: CGFloat = 0
+    var float: CGFloat = 0            // gözyaşının üstünde yatarken su onu bu kadar kaldırır (havada sayılmaz)
     var sqV: CGFloat = 0, headV: CGFloat = 0, brainV: CGFloat = 0
     var fired: Set<Int> = []
     var nextGlyph: CFTimeInterval = 0
@@ -88,7 +89,7 @@ final class Guest {
 // MARK: Misafir çizimi
 
 /// Misafir: kendi karakteriyle gövde, isim etiketi ve mesaj balonu (tam ekran katmanında)
-func drawGuest(_ g: inout GraphicsContext, size: CGSize, t: Double, gd: GuestDraw, o: CGPoint) {
+func drawGuest(_ g: inout GraphicsContext, size: CGSize, t: Double, gd: GuestDraw, o: CGPoint, flood: TearFlood? = nil) {
     let gs = gd.s
     let w = winSize()
     for pet in gd.spectators {
@@ -99,6 +100,7 @@ func drawGuest(_ g: inout GraphicsContext, size: CGSize, t: Double, gd: GuestDra
     }
     var cg = g
     cg.translateBy(x: gs.origin.x - o.x, y: size.height - (gs.origin.y - o.y) - w.height)
+    let window = cg                                              // karakterin çizimi bağlamı kendi koordinatına çevirir
     if let pr = gd.prop, pr.kind == .gun {                       // makineli: kabzayı kavrayan yumruk silahın önünde
         let hands = HandRecorder()
         hands.record { drawCharacter(&cg, size: w, t: t, s: gs) }
@@ -108,6 +110,8 @@ func drawGuest(_ g: inout GraphicsContext, size: CGSize, t: Double, gd: GuestDra
         drawCharacter(&cg, size: w, t: t, s: gs)
         if let pr = gd.prop { drawVisitProp(g, pr, size: size, o: o) }
     }
+    drawSadFace(window, size: w, t: t, s: gs)
+    drawTearJets(g, size: size, t: t, s: gs, flood: flood, o: o)
     if let b = gd.beam { drawLaserBeam(g, b, size: size, o: o, t: t) }
 
     // isim etiketi: kafanın üstünde

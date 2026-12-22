@@ -58,6 +58,8 @@ extension PetController {
             if gu.once(2) {
                 gs.gesture = nil; gs.waving = false; gs.music = 0; gs.rage = 0; gs.hug = 0; gs.hugPartner = nil; gs.tilt = 0
                 gs.act = nil; gs.highFivePalmY = nil; gs.chibiTapTarget = nil; gs.embrace = 0; gs.tantrumTime = nil; gs.stretching = false; gs.squint = 0; gu.prop = nil; gu.beam = nil
+                gs.sad = 0; gs.cry = 0; gs.spin = 0; gu.float = 0
+                endSadAct()
                 state.hug = 0; state.hugPartner = nil
             }
             gs.anger = max(0, gs.anger - dt)
@@ -70,7 +72,7 @@ extension PetController {
 
         guestMouth(gu, dt: dt)
 
-        gs.origin = pt(gu.x - w / 2, gu.ground + gu.lift)
+        gs.origin = pt(gu.x - w / 2, gu.ground + gu.lift + gu.float)
         let showText = waiting || (t >= gu.enterT - 0.4 && t < gu.enterT + gu.actT + 0.4)
         let words = gs.chibiTapTarget == nil ? "" : "ばか、ばか、ばか！"                 // mesaj balonda değil, yapışkan notta (showNote)
         state.guest = GuestDraw(s: gs, name: gu.from, text: waiting ? "Evde yok… bekliyorum ⏳" : words, showText: showText, prop: gu.prop,

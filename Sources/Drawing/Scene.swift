@@ -61,6 +61,7 @@ func drawPetBody(_ g: GraphicsContext, size: CGSize, t: Double, s: PetState, fro
     }
     drawCharacter(&body, size: size, t: t, s: s)
     drawFaceMarks(hung, size: size, t: t, s: s)
+    drawSadFace(hung, size: size, t: t, s: s)
 }
 
 /// Karakteri bir renge boyar: parlaklığı (gölge, parlama) korur, rengi `c`'ye çeker; k = 0 değişmez, 1 tamamen o renk

@@ -48,7 +48,7 @@ extension PetController {
         let gs = gu.s
         let head = petWorld(gs, 455, 260)
         if gu.once(3) {
-            infoFlash("\(gu.from): " + gu.act.title + (gu.act.cute ? " 💕" : "!"), gu.act.cute ? 0xFF9EE0 : 0xFF5A3C, now + 2.4)
+            infoFlash(gu.act.news(from: gu.from), gu.act.cute ? 0xFF9EE0 : gu.act.sad ? 0x8FD3FF : 0xFF5A3C, now + (gu.act.sad ? 1.3 : 2.4))
             if outgoing == nil { beginReaction(look: CGPoint(x: gu.dir * 0.9, y: 0.1), mouth: gu.act.cute ? 1.15 : 0.7, for: gu.actT) }
         }
         if gu.act == .fist && !gu.shakeOnly { guestPunch(gu, at: at, dt: dt, hostHead: hostHead); return }

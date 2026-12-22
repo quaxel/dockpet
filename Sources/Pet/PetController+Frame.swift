@@ -84,6 +84,7 @@ extension PetController {
         state.mark = max(0, state.mark - dt / (state.markKind == .soot ? 9 : 3.2))
         state.swarm = max(0, state.swarm - dt / 5)
         state.tickle = max(0, state.tickle - dt * 3)
+        state.sad = max(0, min(1, state.sad + (now < sadUntil ? dt : -dt) * 2.4))
         if state.dizzy > 0.3 {
             state.look = CGPoint(x: cos(now * 9) * 0.9, y: sin(now * 9) * 0.7)          // gözler fırıl fırıl
         } else if let l = actLook ?? (now < reactUntil ? reactLook : nil) {

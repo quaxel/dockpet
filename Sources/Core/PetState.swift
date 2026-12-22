@@ -74,6 +74,10 @@ final class PetState {
     var hugPartner: CharKind?      // sarılınan karakter: kol onun omzuna (charFX.hugRest) uzanır; nil = varsayılan açı
     var tickle: CGFloat = 0        // ziyaret: burnun önünde sallanan tilki kuyruğu
     var tickleSide: CGFloat = 1
+    var sad: CGFloat = 0           // üzgün hareketler: gözler yüzünde kocaman olur ve dolar 0 … 1 (`drawSadFace`)
+    var cry: CGFloat = 0           // gözlerden fışkıran yaş 0 … 1 (misafirde, `drawTearJets`)
+    var flood: TearFlood?          // ekranın altını dolduran gözyaşı (tam ekran katmanında)
+    var gaze: PuppyGaze?           // yavru bakış: ekranın ortasındaki kocaman yüz (tam ekran katmanında)
     var guest: GuestDraw?          // başka Mac'ten gelen misafir zombi (tam ekran katmanında)
     var raiders: [GuestDraw] = []  // baskıncılar (tam ekran katmanında)
     var raidHUD: RaidHUD?          // baskının tabelası: puan ve kalan süre

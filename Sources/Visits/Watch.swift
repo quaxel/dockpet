@@ -219,6 +219,7 @@ func watchFocus(_ f: WatchFrame, laserSizes: [CGSize] = []) -> [CGRect] {
     if !f.away { r.append(CGRect(origin: f.pet.origin, size: win)) }
     if let g = f.pet.guest { r.append(CGRect(origin: g.s.origin, size: win)) }
     for g in f.pet.raiders { r.append(CGRect(origin: g.s.origin, size: win)) }
+    if let z = f.pet.gaze { r.append(z.frame) }                      // yavru bakış: ekranın ortasındaki yüz de görünsün
     for (l, s) in zip(f.lasers, laserSizes) where l.e < l.write + 1.5 { r.append(CGRect(origin: l.origin, size: s)) }
     return r
 }
@@ -455,6 +456,17 @@ extension PetState: Codable {
         WatchField("raiders", \.raiders) { a, b, k, dt in
             guard a.count == b.count else { return b }                      // biri girdi ya da çıktı
             return zip(a, b).map { watchMixGuest($0, $1, k, dt) }
+        },
+        WatchField("sad", \.sad), WatchField("cry", \.cry),
+        WatchField("flood", \.flood) { a, b, _, dt in
+            guard var f = a, b != nil else { return b }
+            f.age += Double(dt)
+            return f
+        },
+        WatchField("gaze", \.gaze) { a, b, _, dt in
+            guard var z = a, b != nil else { return b }
+            z.age += Double(dt)
+            return z
         },
         WatchField("raidHUD", \.raidHUD), WatchField("wideOrigin", \.wideOrigin, .snap),
         WatchField("gesture", \.gesture), WatchField("gestureP", \.gestureP, .grow), WatchField("gestureSide", \.gestureSide, .snap),

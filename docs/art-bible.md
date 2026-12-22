@@ -167,11 +167,11 @@ Karakter aşağıdaki her alana tepki vermek zorundadır. Kabul ölçütü, ilgi
 | `s.gesture`, `s.gestureP`, `s.gestureSide` | El hareketlerinde | `gestureSide` tarafındaki kol `gestureEnv` ile kalkar, uçtaki parmaklı el en son çizilir (5. bölüm) |
 | `s.hug`, `s.hugSide`, `s.hugPartner` | Sarılırken | 8. bölüm |
 | `s.brainHover` | İmleç obje üstündeyken | Obje %3–6 büyür, çevresine parlak çerçeve gelir |
-| `s.dizzy`, `s.pie`, `s.slapMark`, `s.bandage` | Takla, ziyaret, baskın | Ortak kod çizer (yıldızlar, krema, el izi, morluk ve yara bandı); karakterin bir şey yapması gerekmez |
+| `s.dizzy`, `s.pie`, `s.slapMark`, `s.bandage`, `s.sad` | Takla, ziyaret, baskın | Ortak kod çizer (yıldızlar, krema, el izi, morluk ve yara bandı, büyüyen dolu gözler); karakterin bir şey yapması gerekmez |
 
 ## 8. Zorunlu ortak ziyaret hareketleri
 
-Ziyarette misafir, karşı Mac'te **kendi karakteriyle** çizilir ve ev sahibine bir hareket yapar. Aşağıdaki 14 hareket her karakterde çalışmak zorundadır: hem misafir hem ev sahibi olarak, diğer bütün karakterlerle. Koreografiyi ortak kod oynatır (`runGuestAct` ve `guestX` fonksiyonları). Karakterin vermesi gerekenler son sütunda.
+Ziyarette misafir, karşı Mac'te **kendi karakteriyle** çizilir ve ev sahibine bir hareket yapar. Aşağıdaki 16 hareket her karakterde çalışmak zorundadır: hem misafir hem ev sahibi olarak, diğer bütün karakterlerle. Koreografiyi ortak kod oynatır (`runGuestAct` ve `guestX` fonksiyonları). Karakterin vermesi gerekenler son sütunda.
 
 | Grup | Hareket | Ne olur | Karakter ne vermeli |
 | --- | --- | --- | --- |
@@ -181,6 +181,8 @@ Ziyarette misafir, karşı Mac'te **kendi karakteriyle** çizilir ve ev sahibine
 | Sevimli | Çak bir beşlik | İkisi açık avucu kaldırır, ortada şaklar | `.open` el hareketi (ortak el) |
 | Sevimli | Sarıl | Yakın kollar birbirinin omzuna atılır, birlikte sallanırlar | **Sarılma kolu** (aşağıda) |
 | Sevimli | Hediye | Kutu açılır, ev sahibi sevinir | — |
+| Üzgün | Ağla | Gözleri kocaman olup dolar, yaş fışkırır, sırtüstü düşer; ekrana gözyaşı yağar, altı bele kadar dolar, ev sahibinin de gözleri dolar | Doğru **göz çapaları** (`eyes`), `s.spin` ile yatan gövde, 0,4 ve 1,3 ağız |
+| Üzgün | Yavru bakış | Yüzünde büyüyen dolu gözler ekranın ortasında kocaman belirir; ev sahibi erir | Doğru **göz çapaları** (`eyes`), `HandPal` ve `burst`'ün ilki (ekrandaki yüzün rengi; uymuyorsa `gazeTint`) |
 | Şaka | Böö! | Misafir sinsice gelip kollarını kaldırır, ev sahibi panikle zıplar | `s.rage` (kollar havada), panik gözü |
 | Şaka | Pasta at | Pasta ev sahibinin yüzüne yapışır | Doğru **yüz çapaları** |
 | Şaka | Dürt | İşaret parmağıyla yanağı dürter | `.point` el hareketi (ortak el) |
@@ -191,7 +193,7 @@ Ziyarette misafir, karşı Mac'te **kendi karakteriyle** çizilir ve ev sahibine
 
 **Karakterin bu hareketler için verdiği şeyler (zorunlu):**
 
-1. **Yüz çapaları** (`charFX`): `eyes` (iki göz merkezi), `mouth` (ağız ortası), `top` (kafanın ya da tepedeki objenin en üstü). Pasta, tokat izi, morluk ve yara bandı, lazerin ışını, ipuçları, menü, açılır pencereler ve misafir etiketi bunlara göre durur.
+1. **Yüz çapaları** (`charFX`): `eyes` (iki göz merkezi), `mouth` (ağız ortası), `top` (kafanın ya da tepedeki objenin en üstü). Pasta, tokat izi, morluk ve yara bandı, lazerin ışını, üzgün gözler, ipuçları, menü, açılır pencereler ve misafir etiketi bunlara göre durur.
 2. **El paleti** (`HandPal`): ten (üst/alt), açık ten, kontur, tırnak, uç. Ortak el (`drawHand`) bu paletle `.open`, `.fist`, `.point`, `.nah`, `.finger` şekillerini çizer.
 3. **El hareketi açısı:** `gestureSide` tarafındaki kol `gestureEnv(s.gestureP)` oranında el hareketi açısına gider. Uzun kolda ~55°, kısa kolda ~92°. Kol ~1,4× uzar, uçtaki parmaklı el yüz hizasında olmalı.
 4. **Sarılma kolu:** açıyı ve uzamayı karakter seçmez; ortak `hugPose` eli yandakinin omzuna yöneltir. Karakter üç değer verir ve bunu kol döngüsünde kullanır.
@@ -272,6 +274,7 @@ Ayarlardaki karakter paneli, ziyaret paneli, kısayollar, baş dönmesi yıldız
 | `visit_bandage_x` | Morluk göz altında, yara bandı yanakta; ikisi de yüzün içinde, ağızda ya da kulakta değil |
 | `visit_punch_x`, `visit_highfive_…`, `visit_poke_…` | Yumruk ve parmak yüze değiyor, avuçlar buluşuyor |
 | `visit_laser_x` | Işın iki gözün ortasından çıkıyor, kaşta ya da yanakta değil |
+| `visit_cry_x`, `visit_sad_x`, `visit_puppy_x` | Büyüyen dolu gözler karakterin kendi gözlerini örtüyor (yatarken de), kaşlar alında; yaş gözden çıkıp suya düşüyor; su yüzü örtmüyor |
 | `visit_gun_x` | Yumruk silahın kabzasını kavrıyor (silah havada ya da kolun gerisinde değil), namlu ev sahibine dönük |
 | `visit_hug_x_pati`, `visit_hug_x_komiser`, `visit_hug_x_blob` | İki el de yandakinin omzunda ya da üst kolunda; yüzde, gözde ya da havada değil |
 | `x_win_lean`, `x_win_peek`, `x_win_push`, `x_win_knocked` (zombide önek yok) | Sırtını pencere kenarına vermiş; kenardan bakarken sallayan el pencerenin dışında görünüyor; açık avuç pencere kenarına değiyor; devrilirken takla atıyor |
@@ -304,7 +307,7 @@ Neyin değiştiğini görmek için tabanla karşılaştır: `scripts/check.sh` b
 - [ ] Ağız 0,4 / 1 / 1,3 hâllerinde okunuyor; 1,3 çığlık gibi.
 - [ ] 7. bölümdeki her alana tepki var.
 - [ ] Öfke: `angerTintAlpha` ile kızarma, kaş, `drawAngerVein`; nöbette iki yumruk havada.
-- [ ] 14 ortak ziyaret hareketi, misafir ve ev sahibi olarak çalışıyor: yüz çapaları, `HandPal`, el hareketi açısı, `punchReach`.
+- [ ] 16 ortak ziyaret hareketi, misafir ve ev sahibi olarak çalışıyor: yüz çapaları, `HandPal`, el hareketi açısı, `punchReach`.
 - [ ] Sarılma: `hugRest`, `hugPivot`, `hugHand` verildi, kol döngüsü `hugPose`'u kullanıyor; Pati, Komiser ve Mochi ile iki el de omuzda.
 - [ ] İki özel ziyaret hareketi var; ev sahibi izi yalnız ev sahibinin çapalarıyla yerleşiyor, eski sürümler için yedeği tanımlı.
 - [ ] 10. bölümdeki bütün kayıt noktaları dolduruldu; `// DOLDUR:` işareti kalmadı (`swift test`).
@@ -314,7 +317,7 @@ Neyin değiştiğini görmek için tabanla karşılaştır: `scripts/check.sh` b
 - "Ayak ortası …": ayak ortası (±12; alttaki 8 birimin ortası), boy (792 − çizimin tepesi), taban (zeminin 20 birim üstüne kadar en geniş satır; yuvarlak ya da sivri taban bu bantta dar kalır; kenar yumuşatması için 5 birim tolerans: ≥ 245 geçer), karakterin bütün pozları ışıltısıyla pencerede (asılı pozlar hariç).
 - "Önden çizim …": yalnız göz çapalarının x = 455'e göre aynalı olması; çizimin simetrisi elle.
 - "Tıklanan obje …": `brainHit` en az 300 × 120 ve objenin (`brainHover`'da büyüyüp çerçeve alan bölge) üstünde. Kural tıklama alanı içindir; çizilen objenin boyu ölçülmez.
-- "14 ortak ziyaret hareketi …": göz ve ağız çapaları çizimin üstünde, `CharFX.top` çizimin tepesinde (±15).
+- "16 ortak ziyaret hareketi …": göz ve ağız çapaları çizimin üstünde, `CharFX.top` çizimin tepesinde (±15).
 - "Sarılma …": Pati, Komiser ve Mochi'ye iki kolla sarılırken açık avuç yandakinin `hugRest`'ine iniyor (≤ 30), yani `hugPivot` ve `hugHand` kol döngüsüyle aynı. `hugRest`'in omuzda olması önizlemeden.
 - "10. bölümdeki bütün kayıt noktaları …": `highFivePalm` çizilen açık avuçla aynı (±12).
 

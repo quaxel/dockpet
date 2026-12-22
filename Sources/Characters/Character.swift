@@ -41,6 +41,7 @@ struct CharacterDef {
     var beatSquash = false                       // müzikte baş sallamak yerine zıplar
     var drawLayer: ((inout GraphicsContext, CGSize, Double, PetState, Bool) -> Void)? = nil   // gövdenin arkasında / önünde (true) ek katman, renk filtresinin dışında
     var drawOverHost: ((inout GraphicsContext, CGSize, Double, PetState, PetState) -> Void)? = nil   // misafirken ev sahibinin önüne çizilen parça (misafir, ev sahibi)
+    var gazeTint: UInt32? = nil                  // "Yavru bakış"ta ekrandaki yüzün rengi; nil: `burst`'ün ilki
     // Önizlemeler (DockPet --render): elle yazılmayan zorunlu pozları çalıştırıcı tamamlar
     var previews: [PosePreview] = []
     var visitPreviews: [VisitPreview] = []
