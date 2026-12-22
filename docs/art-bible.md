@@ -182,7 +182,7 @@ Ziyarette misafir, karşı Mac'te **kendi karakteriyle** çizilir ve ev sahibine
 | Sevimli | Sarıl | Yakın kollar birbirinin omzuna atılır, birlikte sallanırlar | **Sarılma kolu** (aşağıda) |
 | Sevimli | Hediye | Kutu açılır, ev sahibi sevinir | — |
 | Üzgün | Ağla | Gözleri kocaman olup dolar, yaş fışkırır, sırtüstü düşer; ekrana gözyaşı yağar, altı bele kadar dolar, ev sahibinin de gözleri dolar | Doğru **göz çapaları** (`eyes`), `s.spin` ile yatan gövde, 0,4 ve 1,3 ağız |
-| Üzgün | Yavru bakış | Yüzünde büyüyen dolu gözler ekranın ortasında kocaman belirir; ev sahibi erir | Doğru **göz çapaları** (`eyes`), `HandPal` ve `burst`'ün ilki (ekrandaki yüzün rengi; uymuyorsa `gazeTint`) |
+| Üzgün | Yavru bakış | Yüzünde kocaman dolu gözler büyür, yanağından damla süzülür; ekrandan camdaki gibi silik yağmur akar, ev sahibi erir | Doğru **göz çapaları** (`eyes`), 0,4 ağız |
 | Şaka | Böö! | Misafir sinsice gelip kollarını kaldırır, ev sahibi panikle zıplar | `s.rage` (kollar havada), panik gözü |
 | Şaka | Pasta at | Pasta ev sahibinin yüzüne yapışır | Doğru **yüz çapaları** |
 | Şaka | Dürt | İşaret parmağıyla yanağı dürter | `.point` el hareketi (ortak el) |

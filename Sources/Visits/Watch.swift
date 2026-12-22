@@ -219,7 +219,6 @@ func watchFocus(_ f: WatchFrame, laserSizes: [CGSize] = []) -> [CGRect] {
     if !f.away { r.append(CGRect(origin: f.pet.origin, size: win)) }
     if let g = f.pet.guest { r.append(CGRect(origin: g.s.origin, size: win)) }
     for g in f.pet.raiders { r.append(CGRect(origin: g.s.origin, size: win)) }
-    if let z = f.pet.gaze { r.append(z.frame) }                      // yavru bakış: ekranın ortasındaki yüz de görünsün
     for (l, s) in zip(f.lasers, laserSizes) where l.e < l.write + 1.5 { r.append(CGRect(origin: l.origin, size: s)) }
     return r
 }
@@ -463,7 +462,7 @@ extension PetState: Codable {
             f.age += Double(dt)
             return f
         },
-        WatchField("gaze", \.gaze) { a, b, _, dt in
+        WatchField("glass", \.glass) { a, b, _, dt in
             guard var z = a, b != nil else { return b }
             z.age += Double(dt)
             return z

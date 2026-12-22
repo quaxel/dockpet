@@ -62,38 +62,36 @@ extension PetController {
         if sink && !state.dragging && !state.airborne { state.tilt = CGFloat(sin(at * 2.6 + 1)) * 3.5 * level }
     }
 
-    /// Yavru bakış: misafirin gözleri yüzünde büyür, sonra yüzü ekranın ortasında kocaman belirir: kapalı gözler açılır, dolar,
-    /// iki damla düşer. Ev sahibi erir
+    /// Yavru bakış: misafirin gözleri yüzünde büyür, dolar; ekran cam olur, üstünden silik yağmur damlaları süzülür. Ev sahibi erir
     func guestPuppyEyes(_ gu: Guest, at: Double, now: CFTimeInterval) {
         let gs = gu.s, k = max(0.6, gSize)
         setPuppy(gs, at: at, face: gu.face)
         gu.mouthT = kSadMouth
-        state.gaze = puppyGaze(at: at, guest: gs, screen: gu.screen)
-        let z = at - kGazeStart                                               // ekrandaki yüzün başından beri
+        state.glass = rainGlass(at: at)
         if gu.once(230, at > 0.12) { gu.sqV -= 0.9; gu.headV -= 60 }          // gözler "pıt" diye büyür
         guard outgoing == nil else { return }
-        if gu.once(231, z > 1.1) {
-            beginReaction(look: CGPoint(x: gu.dir * 0.3, y: -0.9), mouth: 1.15, for: 2.1)                     // yukarıdaki yüze bakakalır
+        if gu.once(231, at > 1.85) {
+            beginReaction(look: CGPoint(x: gu.dir * 0.9, y: 0.1), mouth: 1.15, for: 2.1)                      // dolu gözlere bakakalır
             flash = (["O nasıl bakış öyle?! 😳", "Öyle bakma yaa 🥺"].randomElement()!, 0x8FD3FF, now + 2)
         }
-        if z > 3.1 && at < kPuppyTime - 0.6 { sadUntil = now + 0.15 }
-        if gu.once(232, z > 3.2) {
+        if at > 3.85 && at < kPuppyTime - 0.6 { sadUntil = now + 0.15 }
+        if gu.once(232, at > 3.95) {
             soothe(0.8)
             sqV += 1.2
             beginReaction(look: CGPoint(x: gu.dir * 0.9, y: 0.1), mouth: 0.8, for: kPuppyTime - at)
             flash = (["Tamam, ne istersen 🥹", "Kıyamam sana 🥹", "Eridim, bittim 🥹"].randomElement()!, 0xFF9EE0, now + 2.8)
         }
-        if z > 3.2 && at < kPuppyTime - 0.4 && now > hostHeart {
+        if at > 3.95 && at < kPuppyTime - 0.4 && now > hostHeart {
             hostHeart = now + 0.2
             wideGlyph("♥", at: world(455 + .random(in: -90...90), 240), color: [0xFF7CC0, 0xFF9EE0, 0xFF5A8A].randomElement()!, size: .random(in: 12...18) * k,
                       v: CGVector(dx: gu.dir * .random(in: 0...70), dy: .random(in: 45...90)), life: 1.4)
         }
     }
 
-    /// Hareket bitti ya da misafir gitti: su, ekrandaki yüz ve ev sahibinin katmanı toplanır
+    /// Hareket bitti ya da misafir gitti: su, camdaki yağmur ve ev sahibinin katmanı toplanır
     func endSadAct() {
         state.flood = nil
-        state.gaze = nil
+        state.glass = nil
         hostInFlood(false)
     }
 }

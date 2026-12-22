@@ -146,8 +146,8 @@ struct SadStill: View {
         } else {
             setPuppy(gs, at: at, face: 1)
             gs.mouth = kSadMouth
-            s.gaze = puppyGaze(at: at, guest: gs, screen: CGRect(x: 0, y: 0, width: w, height: h))
-            s.sad = smooth01(CGFloat((at - kGazeStart - 3.1) * 2.4)) * (1 - smooth01(CGFloat((at - kPuppyTime + 0.6) * 2.4)))
+            s.glass = rainGlass(at: at)
+            s.sad = smooth01(CGFloat((at - 3.85) * 2.4)) * (1 - smooth01(CGFloat((at - kPuppyTime + 0.6) * 2.4)))
         }
         s.mouth = s.sad > 0 ? kSadMouth : 0.8
         s.guest = GuestDraw(s: gs, name: "Mustafa", text: "", showText: false)
@@ -486,11 +486,11 @@ func renderPreviews(to dir: String) {
     for gk in CharKind.allCases {
         let hk: CharKind = gk == .zombie ? .blob : .zombie
         savePNG(SadStill(name: "visit_cry_\(gk.rawValue)", act: .cry, at: 5, guest: gk, host: hk), scale: 2, to: dir, "visit_cry_\(gk.rawValue)")
-        savePNG(SadStill(name: "visit_puppy_\(gk.rawValue)", act: .puppyEyes, at: kGazeStart + 3.2, guest: gk, host: hk, h: 640), scale: 1.5, to: dir, "visit_puppy_\(gk.rawValue)")
+        savePNG(SadStill(name: "visit_puppy_\(gk.rawValue)", act: .puppyEyes, at: 3.95, guest: gk, host: hk), scale: 2, to: dir, "visit_puppy_\(gk.rawValue)")
         savePNG(SadStill(name: "visit_sad_\(gk.rawValue)", act: .cry, at: 5, guest: .pati, host: gk), scale: 2, to: dir, "visit_sad_\(gk.rawValue)")
     }
-    for (name, act, at) in [("visit_cry_wail", VisitAction.cry, 1.9), ("visit_cry_drain", .cry, 7.0), ("visit_puppy_closed", .puppyEyes, kGazeStart + 0.85),
-                            ("visit_puppy_opening", .puppyEyes, kGazeStart + 1.3), ("visit_puppy_tears", .puppyEyes, kGazeStart + 4.1)] {
+    for (name, act, at) in [("visit_cry_wail", VisitAction.cry, 1.9), ("visit_cry_drain", .cry, 7.0), ("visit_puppy_opening", .puppyEyes, 1.3),
+                            ("visit_puppy_tears", .puppyEyes, 4.6), ("visit_puppy_closed", .puppyEyes, 6.0)] {
         for dark in [false, true] {
             let full = name + (dark ? "_dark" : "")
             savePNG(SadStill(name: full, act: act, at: at, guest: .pati, host: .fox, w: 1280, h: 760, dark: dark), scale: 1, to: dir, full)

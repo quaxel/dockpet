@@ -17,7 +17,6 @@ extension CharacterDef {
             VisitMove(action: .freeze, title: "Dur!", icon: "exclamationmark.octagon.fill", duration: 3.0, fallback: .dance, run: { c, gu, t in c.guestFreeze(gu, at: t.at, dt: t.dt, now: t.now) })],
         marks: [.ticket: paintTicketMark],
         props: [.ticket: paintTicketProp],
-        gazeTint: 0x3FA9FF,                                                      // mavi robot: burst'ün ilki çakarın kırmızısı
         previews: komiserPreviews, visitPreviews: komiserVisitPreviews,
         ruleExceptions: [.height: "Uzun robot polis: çizim KomiserArt.k ile 1,3 büyütülmüş, tepe lambası boyu uzatıyor (2026-12, kullanıcı kararı)"])
 }

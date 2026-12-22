@@ -1,8 +1,8 @@
 import SwiftUI
 
-// MARK: - Üzgün hareketler: "Ağla" karşı ekranın altını gözyaşıyla doldurur, "Yavru bakış" kocaman dolu gözlerle ekrandan bakar
+// MARK: - Üzgün hareketler: "Ağla" karşı ekranın altını gözyaşıyla doldurur, "Yavru bakış"ta kocaman dolu gözlerle bakarken ekrandan yağmur süzülür
 //
-// Duruşlar, su ve ekrandaki yüz yalnız geçen süreye bakan saf fonksiyonlardır: uygulama, izleyen, önizleme ve test aynı şeyi çizer.
+// Duruşlar, su ve camdaki yağmur yalnız geçen süreye bakan saf fonksiyonlardır: uygulama, izleyen, önizleme ve test aynı şeyi çizer.
 // Koreografi ve ev sahibinin tepkisi PetController+Sad.swift'te.
 
 /// Gözyaşı ve su renkleri
@@ -82,10 +82,8 @@ struct TearFlood: Codable, Equatable {
 // MARK: Yavru bakış: zaman çizelgesi
 
 let kPuppyTime = 6.7
-let kGazeStart = 0.75                     // yüzdeki gözler büyüdükten sonra ekrandaki yüz çıkar
-let kGazeLife = 5.4
-/// Ekrandaki gözden damlayan iki gözyaşı (yüzün başından, sn; göz: -1 sol, 1 sağ)
-let kGazeTears: [(at: Double, eye: CGFloat)] = [(2.9, 1), (3.7, -1)]
+let kGlassStart = 0.5                     // gözler büyürken cama ilk damlalar düşer
+let kGlassLife = 6.0
 
 /// Üzgünken ağız: küçülür, sırıtan karakterde bile gülmez
 let kSadMouth: CGFloat = 0.4
@@ -96,38 +94,44 @@ func setPuppy(_ gs: PetState, at: Double, face: CGFloat) {
     gs.look = CGPoint(x: face * 0.8, y: -0.1)
     gs.tilt = -face * 7 * gs.sad                                              // başını yana eğer
 }
-/// O an ekrandaki yüz; daha çıkmadıysa ya da kaybolduysa nil
-func puppyGaze(at: Double, guest gs: PetState, screen: CGRect) -> PuppyGaze? {
-    let age = at - kGazeStart, kind = gs.charOverride ?? .fallback, e = kind.def.fx.eyes
-    guard age >= 0, age < kGazeLife else { return nil }
-    let place = puppyGazePlace(screen)
-    return PuppyGaze(age: age, from: petWorld(gs, (e[0].x + e[1].x) / 2, e[0].y), at: place.at, width: place.width, char: kind)
+/// Ekranın camından süzülen yağmur. Her damlanın yeri ve hızı yalnız `age`'den ve ekranın boyundan çıkar
+struct RainGlass: Codable, Equatable { var age: Double }
+
+/// O an camdaki yağmur; daha başlamadıysa ya da dindiyse nil
+func rainGlass(at: Double) -> RainGlass? {
+    let age = at - kGlassStart
+    return age >= 0 && age < kGlassLife ? RainGlass(age: age) : nil
+}
+/// Camın görünürlüğü 0 … 1: usulca belirir, sonunda kuruyup silinir
+func glassFade(_ age: Double) -> CGFloat {
+    smooth01(CGFloat(age / 0.4)) * (1 - smooth01(CGFloat((age - kGlassLife + 1.3) / 1.3)))
 }
 
-/// Ekranın ortasındaki kocaman yüz: misafirin yüzünden çıkıp büyür, kapalı gözler açılır, dolar, damlar
-struct PuppyGaze: Codable, Equatable {
-    var age: Double
-    var from: CGPoint                     // misafirin gözleri (ekran, y yukarı)
-    var at: CGPoint                       // iki gözün ortası
-    var width: CGFloat                    // iki gözün dıştan dışa genişliği
-    var char: CharKind                    // yüzün ve göz kapağının rengi misafirin teninden
-
-    var frame: CGRect { CGRect(x: at.x - width * 0.62, y: at.y - width * 0.55, width: width * 1.24, height: width * 0.95) }
+/// Camda süzülen bir damla (katman koordinatı, y aşağı). `top`: cama düştüğü yer, `fall`: oradan beri süzüldüğü yol
+struct GlassDrop {
+    var i: Int, x: CGFloat, top: CGFloat, fall: CGFloat, r: CGFloat
+    var y: CGFloat { top + fall }
+    /// İzin geçtiği yer: damla hafifçe kıvrılarak iner, yolu yalnız yüksekliğe bağlıdır (iz damlanın geçtiği yerde kalır)
+    func path(_ y: CGFloat) -> CGFloat {
+        x + 5 * sin(y * 0.019 + 6 * seeded(i + 71)) + 2.2 * sin(y * 0.053 + 6 * seeded(i + 97))
+    }
 }
-
-/// Ekrandaki yüzün yeri: ekranın ortasından biraz yukarıda, ekrana sığan boyda
-func puppyGazePlace(_ screen: CGRect) -> (at: CGPoint, width: CGFloat) {
-    (pt(screen.midX, screen.midY + screen.height * 0.08), min(screen.width * 0.5, screen.height * 0.72))
+/// Ekrana göre süzülen damla sayısı
+func glassDropCount(_ size: CGSize) -> Int { max(12, min(90, Int(size.width * size.height / 21_000))) }
+/// `i`. damla; cama daha düşmediyse ya da izi bile ekrandan çıktıysa nil
+func glassDrop(_ i: Int, of n: Int, age: Double, size: CGSize) -> GlassDrop? {
+    let e = CGFloat(age) - 3.4 * seeded(i + 11)
+    guard e > 0 else { return nil }
+    let big = seeded(i + 211), r = 4.2 + 7.5 * big * big * big                   // çoğu ince, birkaçı iri ve hızlı
+    let u = max(0, e - 0.35 - 0.5 * seeded(i + 307)), v = 20 + 21 * r        // önce tutunur, sonra ağırlaşıp kayar
+    let w = 2 + 2 * seeded(i + 401), ph = 6 * seeded(i + 503)
+    let fall = v * (u - 0.85 * (sin(w * u + ph) - sin(ph)) / w)              // dura kalka iner, hiç geri çıkmaz
+    let d = GlassDrop(i: i, x: (CGFloat(i) + 0.1 + 0.8 * seeded(i + 601)) * size.width / CGFloat(n), top: size.height * (0.82 * seeded(i + 701) - 0.06),
+                      fall: fall, r: r * smooth01(e / 0.4))
+    return d.y < size.height + kGlassTrail ? d : nil
 }
-
-/// Göz kapağı 0 kapalı … 1 açık: ağır ağır açılır, bir kez kırpar
-func gazeOpen(_ age: Double) -> CGFloat {
-    let open = smooth01(CGFloat((age - 0.95) / 0.75))
-    let b = abs(age - 2.45) / 0.11
-    return open * (b < 1 ? CGFloat(b) : 1)
-}
-/// Gözlerin doluluğu 0 … 1
-func gazeWet(_ age: Double) -> CGFloat { smooth01(CGFloat((age - 1.5) / 1.3)) }
+/// Damlanın arkasında kalan ıslak izin boyu (pt)
+let kGlassTrail: CGFloat = 220
 
 // MARK: - Çizim: damla ve göz
 
@@ -151,96 +155,50 @@ func drawTear(_ g: GraphicsContext, _ c: CGPoint, _ r: CGFloat, alpha: Double = 
     g.fill(ellipse(c.x + r * 0.3, c.y + r * 0.46, r * 0.24, r * 0.12, rot: -30), with: .color(.white.opacity(0.45)))
 }
 
-/// Kocaman, ıslak, parlak göz. `side`: -1 sol, 1 sağ göz (dış köşe o yanda); `open`: göz kapağı (kapağın gölgesi `lid`);
-/// `wet`: alt kapakta biriken yaş. Birimsiz: karakterin yüzünde SVG, ekranda pt
-func drawGlossyEye(_ g: GraphicsContext, _ c: CGPoint, _ rx: CGFloat, _ ry: CGFloat, side: CGFloat, look: CGPoint, t: Double,
-                   wet: CGFloat, open: CGFloat = 1, lid: UInt32 = 0) {
+/// Kocaman, ıslak, parlak göz (karakterin yüzünde, SVG). `side`: -1 sol, 1 sağ göz (dış köşe o yanda); `wet`: alt kapakta biriken yaş
+func drawGlossyEye(_ g: GraphicsContext, _ c: CGPoint, _ rx: CGFloat, _ ry: CGFloat, side: CGFloat, look: CGPoint, t: Double, wet: CGFloat) {
     let ink = GraphicsContext.Shading.color(hex(Tear.ink))
-    let rim = ellipse(c.x, c.y, rx * 1.07, ry * 1.06)
-    // iki kapağın kenarı: kapalıyken alt üçte birde buluşup aşağı sarkar; açılırken üst kapak yukarı kavislenip dış ucu düşük kalır (kızgın durmasın)
-    let meet = c.y + ry * 0.36, bow = ry * 0.34
-    let topY = c.y - ry * 1.3 + (meet - c.y + ry * 1.3) * (1 - open), botY = c.y + ry * 1.3 - (c.y + ry * 1.3 - meet) * (1 - open)
-    func edge(_ y: CGFloat, _ b: CGFloat) -> (CGPoint, CGPoint, CGPoint) {
-        (pt(c.x - rx * 1.12, y - b * 0.4), pt(c.x + rx * 1.12, y - b * 0.4), pt(c.x, y + b * 1.4))
+    g.fill(ellipse(c.x, c.y, rx * 1.07, ry * 1.06), with: ink)
+    var eg = g
+    let white = ellipse(c.x, c.y, rx, ry)
+    eg.fill(white, with: grad(white, [(0, 0xC9D6EE), (0.4, 0xFFFFFF), (1, 0xF1F8FF)]))
+    eg.clip(to: white)
+    // iri göz bebeği: koyu üst, aşağıda ışığı toplayan mavi-mor
+    let shine = CGFloat(sin(t * 8.5)), shine2 = CGFloat(sin(t * 12.3 + 1))
+    let i = pt(c.x + look.x * rx * 0.13, c.y + ry * 0.03 + look.y * ry * 0.1)
+    let iris = ellipse(i.x, i.y, rx * 0.89, ry * 0.91)
+    eg.fill(iris, with: grad(iris, [(0, 0x140A26), (0.42, 0x2C1A57), (0.72, 0x5A49BE), (1, 0xA6DDFF)]))
+    eg.fill(ellipse(i.x, i.y - ry * 0.1, rx * 0.6, ry * 0.6), with: .color(hex(0x0E0619, 0.88)))
+    for k in 0..<5 {                                                       // alttaki ışık huzmeleri
+        let a = CGFloat(k - 2) * 0.34
+        eg.stroke(line(i.x + sin(a) * rx * 0.52, i.y + cos(a) * ry * 0.52, i.x + sin(a) * rx * 0.76, i.y + cos(a) * ry * 0.78),
+                  with: .color(hex(0xCDEBFF, 0.4)), style: StrokeStyle(lineWidth: rx * 0.07, lineCap: .round))
     }
-    var up = edge(topY, bow * max(-1.9, 1 - 3.4 * open))
-    let droop = ry * 0.44 * open * (1 - open) * side
-    up.0.y -= droop; up.1.y += droop
-    let down = edge(botY, bow * (1 - open) + ry * 0.2 * open)
-    if open < 0.99 {                                                       // kapak tenin kendisi: yalnız kirpiğe doğru koyulaşan gölgesi ve kıvrımı
-        var above = Path()
-        above.move(to: up.0); above.addQuadCurve(to: up.1, control: up.2)
-        above.addLine(to: pt(up.1.x, c.y - ry * 1.5)); above.addLine(to: pt(up.0.x, c.y - ry * 1.5)); above.closeSubpath()
-        var lg = g
-        lg.clip(to: ellipse(c.x, c.y, rx * 1.3, ry * 1.2))
-        lg.addFilter(.blur(radius: rx * 0.1))
-        lg.clip(to: ellipse(c.x, c.y, rx * 0.98, ry * 1.04))
-        lg.fill(above, with: .linearGradient(Gradient(colors: [hex(lid, 0), hex(lid, 0.12), hex(lid, 0.62)]),
-                                             startPoint: pt(c.x, c.y - ry * 0.95), endPoint: pt(c.x, meet + bow * 0.5)))
-        var fold = Path()
-        fold.move(to: pt(c.x - rx * 0.74, c.y - ry * 0.3)); fold.addQuadCurve(to: pt(c.x + rx * 0.74, c.y - ry * 0.3), control: pt(c.x, c.y - ry * 0.86))
-        g.stroke(fold, with: .color(hex(mixHex(lid, Tear.ink, 0.35), 0.38 * Double(1 - open))), style: StrokeStyle(lineWidth: rx * 0.055, lineCap: .round))
-    } else {
-        g.fill(rim, with: ink)
+    // titreyen parıltılar
+    eg.fill(ellipse(i.x - rx * 0.3 + shine * rx * 0.018, i.y - ry * 0.38, rx * 0.3 * (1 + 0.05 * shine2), ry * 0.28 * (1 + 0.04 * shine), rot: -20),
+            with: .color(.white))
+    eg.fill(ellipse(i.x + rx * 0.36, i.y + ry * 0.16 - shine * ry * 0.018, rx * 0.15 * (1 - 0.08 * shine2), ry * 0.14 * (1 - 0.08 * shine)),
+            with: .color(.white.opacity(0.95)))
+    eg.fill(ellipse(i.x + rx * 0.2, i.y - ry * 0.5, rx * 0.07, ry * 0.065), with: .color(.white.opacity(0.9)))
+    eg.fill(ellipse(i.x - rx * 0.46, i.y + ry * 0.24, rx * 0.06, ry * 0.055), with: .color(.white.opacity(0.7)))
+    if wet > 0.01 {                                                        // alt kapakta biriken yaş
+        let y = c.y + ry * (1.02 - 0.46 * wet)
+        var pool = Path()
+        pool.move(to: pt(c.x - rx * 1.05, y - ry * 0.12 + shine * ry * 0.02))
+        pool.addCurve(to: pt(c.x + rx * 1.05, y - ry * 0.12 - shine * ry * 0.02),
+                      control1: pt(c.x - rx * 0.4, y + ry * (0.12 + 0.03 * shine2)), control2: pt(c.x + rx * 0.4, y + ry * (0.12 - 0.03 * shine2)))
+        var body = pool
+        body.addLine(to: pt(c.x + rx * 1.05, c.y + ry * 1.1)); body.addLine(to: pt(c.x - rx * 1.05, c.y + ry * 1.1)); body.closeSubpath()
+        eg.fill(body, with: .color(hex(0xB5E0FF, 0.72)))
+        eg.stroke(pool, with: .color(.white.opacity(0.95)), style: StrokeStyle(lineWidth: rx * 0.055, lineCap: .round))
     }
-    var gap = Path()                                                       // iki kapağın arası
-    gap.move(to: up.0); gap.addQuadCurve(to: up.1, control: up.2)
-    gap.addLine(to: down.1); gap.addQuadCurve(to: down.0, control: down.2); gap.closeSubpath()
-    if open > 0.03 {
-        var eg = g
-        if open < 0.99 { eg.clip(to: gap); eg.fill(rim, with: ink) }
-        let white = ellipse(c.x, c.y, rx, ry)
-        eg.fill(white, with: grad(white, [(0, 0xC9D6EE), (0.4, 0xFFFFFF), (1, 0xF1F8FF)]))
-        eg.clip(to: white)
-        // iri göz bebeği: koyu üst, aşağıda ışığı toplayan mavi-mor
-        let shine = CGFloat(sin(t * 8.5)), shine2 = CGFloat(sin(t * 12.3 + 1))
-        let i = pt(c.x + look.x * rx * 0.13, c.y + ry * 0.03 + look.y * ry * 0.1)
-        let iris = ellipse(i.x, i.y, rx * 0.89, ry * 0.91)
-        eg.fill(iris, with: grad(iris, [(0, 0x140A26), (0.42, 0x2C1A57), (0.72, 0x5A49BE), (1, 0xA6DDFF)]))
-        eg.fill(ellipse(i.x, i.y - ry * 0.1, rx * 0.6, ry * 0.6), with: .color(hex(0x0E0619, 0.88)))
-        for k in 0..<5 {                                                   // alttaki ışık huzmeleri
-            let a = CGFloat(k - 2) * 0.34
-            eg.stroke(line(i.x + sin(a) * rx * 0.52, i.y + cos(a) * ry * 0.52, i.x + sin(a) * rx * 0.76, i.y + cos(a) * ry * 0.78),
-                      with: .color(hex(0xCDEBFF, 0.4)), style: StrokeStyle(lineWidth: rx * 0.07, lineCap: .round))
-        }
-        // titreyen parıltılar
-        eg.fill(ellipse(i.x - rx * 0.3 + shine * rx * 0.018, i.y - ry * 0.38, rx * 0.3 * (1 + 0.05 * shine2), ry * 0.28 * (1 + 0.04 * shine), rot: -20),
-                with: .color(.white))
-        eg.fill(ellipse(i.x + rx * 0.36, i.y + ry * 0.16 - shine * ry * 0.018, rx * 0.15 * (1 - 0.08 * shine2), ry * 0.14 * (1 - 0.08 * shine)),
-                with: .color(.white.opacity(0.95)))
-        eg.fill(ellipse(i.x + rx * 0.2, i.y - ry * 0.5, rx * 0.07, ry * 0.065), with: .color(.white.opacity(0.9)))
-        eg.fill(ellipse(i.x - rx * 0.46, i.y + ry * 0.24, rx * 0.06, ry * 0.055), with: .color(.white.opacity(0.7)))
-        if wet > 0.01 {                                                    // alt kapakta biriken yaş
-            let y = c.y + ry * (1.02 - 0.46 * wet)
-            var pool = Path()
-            pool.move(to: pt(c.x - rx * 1.05, y - ry * 0.12 + shine * ry * 0.02))
-            pool.addCurve(to: pt(c.x + rx * 1.05, y - ry * 0.12 - shine * ry * 0.02),
-                          control1: pt(c.x - rx * 0.4, y + ry * (0.12 + 0.03 * shine2)), control2: pt(c.x + rx * 0.4, y + ry * (0.12 - 0.03 * shine2)))
-            var body = pool
-            body.addLine(to: pt(c.x + rx * 1.05, c.y + ry * 1.1)); body.addLine(to: pt(c.x - rx * 1.05, c.y + ry * 1.1)); body.closeSubpath()
-            eg.fill(body, with: .color(hex(0xB5E0FF, 0.72)))
-            eg.stroke(pool, with: .color(.white.opacity(0.95)), style: StrokeStyle(lineWidth: rx * 0.055, lineCap: .round))
-        }
-    }
-    if open < 0.99 {                                                       // kirpik çizgisi kapağın kenarında, dış köşede kirpikler
-        var lash = Path()
-        lash.move(to: up.0); lash.addQuadCurve(to: up.1, control: up.2)
-        var lg = g
-        lg.clip(to: ellipse(c.x, c.y, rx * (1.13 - 0.06 * open), ry * (1.12 - 0.06 * open)))
-        lg.opacity *= Double(1 - smooth01((open - 0.85) / 0.12))                 // açılınca yerini kalın üst kenar alır
-        lg.stroke(lash, with: ink, style: StrokeStyle(lineWidth: rx * (0.1 + 0.05 * (1 - open)), lineCap: .round))
-    }
-    // üst kenar kalın; dış köşede kısa kirpikler (kapalıyken kapağın ucunda)
-    if open > 0.5 {
-        var top = Path()
-        top.addArc(center: .zero, radius: 1, startAngle: .degrees(198), endAngle: .degrees(342), clockwise: false)
-        var tg = g
-        if open < 0.99 { tg.clip(to: gap) }
-        tg.stroke(top.applying(CGAffineTransform(a: rx * 1.04, b: 0, c: 0, d: ry * 1.03, tx: c.x, ty: c.y)), with: ink,
-                 style: StrokeStyle(lineWidth: rx * 0.13 * (open - 0.5) * 2, lineCap: .round))
-    }
-    let corner = pt(c.x + side * rx * 1.0, (c.y - ry * 0.3) * open + (meet - ry * 0.02) * (1 - open))
-    for (dx, dy) in [(0.26, -0.2 + 0.24 * (1 - open)), (0.2, -0.38 + 0.6 * (1 - open))] as [(CGFloat, CGFloat)] {
+    // üst kenar kalın; dış köşede kısa kirpikler
+    var top = Path()
+    top.addArc(center: .zero, radius: 1, startAngle: .degrees(198), endAngle: .degrees(342), clockwise: false)
+    g.stroke(top.applying(CGAffineTransform(a: rx * 1.04, b: 0, c: 0, d: ry * 1.03, tx: c.x, ty: c.y)), with: ink,
+             style: StrokeStyle(lineWidth: rx * 0.13, lineCap: .round))
+    let corner = pt(c.x + side * rx, c.y - ry * 0.3)
+    for (dx, dy) in [(0.26, -0.2), (0.2, -0.38)] as [(CGFloat, CGFloat)] {
         g.stroke(line(corner.x, corner.y, corner.x + side * rx * dx, corner.y + ry * dy), with: ink,
                  style: StrokeStyle(lineWidth: rx * 0.085, lineCap: .round))
     }
@@ -395,67 +353,65 @@ func drawTearRain(_ g: GraphicsContext, _ f: TearFlood, size: CGSize, o: CGPoint
     }
 }
 
-// MARK: Ekrandaki kocaman yüz
+// MARK: Camdaki yağmur
 
-func drawGaze(_ g: GraphicsContext, _ z: PuppyGaze, size: CGSize, o: CGPoint) {
-    let age = z.age
-    guard age >= 0, age < kGazeLife else { return }
-    let grow = CGFloat(min(1, age / 0.6)), u = grow - 1
-    let k = max(0.04, 1 + 2.3 * u * u * u + 1.3 * u * u)                    // yüzden fırlayıp biraz aşar, oturur
-    let out = smooth01(CGFloat((age - kGazeLife + 0.55) / 0.55)), move = smooth01(grow * 1.15)
-    let hand = z.char.def.fx.hand, own = z.char.def.gazeTint ?? z.char.def.burst[0]                 // karakterin rengi: yüzün kenarı ve kapağın gölgesi
-    let skin = mixHex(hand.light.0, 0xFFFFFF, 0.15), shade = mixHex(hand.light.1, own, 0.5)
+/// Camdaki su damlası: altındakini ters gösteren mercek gibi üstü koyu, altı aydınlık; silik, her duvar kâğıdında seçilir.
+/// `long`: süzülürken uzayan boyu
+func drawGlassDrop(_ g: GraphicsContext, _ c: CGPoint, _ r: CGFloat, long: CGFloat = 1) {
+    guard r > 2 else {                                                     // yüzlerce damlacık: bu boyda ayrıntı seçilmez, düz renk yeter
+        g.fill(ellipse(c.x, c.y, r, r * 1.1), with: .color(hex(0x6E93BC, 0.36)))
+        if r > 0.9 { g.fill(ellipse(c.x - r * 0.2, c.y + r * 0.3, r * 0.5, r * 0.45), with: .color(.white.opacity(0.5))) }
+        return
+    }
+    var p = Path()
+    p.move(to: pt(c.x, c.y - r * 1.25 * long))
+    p.addCurve(to: pt(c.x + r, c.y + r * 0.1), control1: pt(c.x + r * 0.5, c.y - r * 1.2 * long), control2: pt(c.x + r, c.y - r * 0.6))
+    p.addCurve(to: pt(c.x - r, c.y + r * 0.1), control1: pt(c.x + r, c.y + r * 1.35), control2: pt(c.x - r, c.y + r * 1.35))
+    p.addCurve(to: pt(c.x, c.y - r * 1.25 * long), control1: pt(c.x - r, c.y - r * 0.6), control2: pt(c.x - r * 0.5, c.y - r * 1.2 * long))
+    g.fill(p, with: .linearGradient(Gradient(colors: [hex(0x17304F, 0.34), hex(0x7FB0E2, 0.2), hex(0xF2F9FF, 0.5)]),
+                                    startPoint: pt(c.x, c.y - r * 1.25 * long), endPoint: pt(c.x, c.y + r)))
+    g.stroke(p, with: .color(hex(0x17304F, 0.26)), lineWidth: max(0.5, r * 0.1))
+    g.fill(ellipse(c.x - r * 0.36, c.y - r * 0.34, r * 0.17, r * 0.32, rot: 18), with: .color(.white.opacity(0.85)))
+    guard r > 3 else { return }
+    var rim = Path()                                                       // alt kenarda toplanan ışık
+    rim.addArc(center: pt(c.x, c.y + r * 0.08), radius: r * 0.76, startAngle: .degrees(20), endAngle: .degrees(125), clockwise: false)
+    g.stroke(rim, with: .color(.white.opacity(0.6)), style: StrokeStyle(lineWidth: r * 0.15, lineCap: .round))
+}
+
+/// Camda duran ince damlacıklar, süzülen damlalar ve arkalarında bıraktıkları ıslak iz
+func drawRainGlass(_ g: GraphicsContext, _ z: RainGlass, size: CGSize) {
     var g = g
-    g.opacity *= Double(smooth01(CGFloat(age / 0.15)) * (1 - out))
-    g.translateBy(x: z.from.x + (z.at.x - z.from.x) * move - o.x, y: size.height - (z.from.y + (z.at.y - z.from.y) * move - o.y))
-    let sob = CGFloat(sin(age * 21)) * 0.004 * gazeWet(age)                   // ağlamamak için titrer
-    g.scaleBy(x: k * (1 - 0.08 * out), y: k * (1 - 0.08 * out) * (1 + sob))
-    let W = z.width, rx = W * 0.19, ry = rx * 1.1, ex = W * 0.285
-
-    // yüz: misafirin teninden, kenarı eriyen yumuşak bir ışık; gözler, burun ve ağız her duvar kâğıdında okunur
-    var fg = g
-    fg.scaleBy(x: 1, y: 0.8)
-    let face = W * 0.68
-    fg.fill(ellipse(0, W * 0.06, face, face), with: .radialGradient(
-        Gradient(stops: [.init(color: hex(skin, 0.97), location: 0), .init(color: hex(skin, 0.95), location: 0.5),
-                         .init(color: hex(mixHex(skin, own, 0.55), 0.85), location: 0.72), .init(color: hex(own, 0.4), location: 0.86),
-                         .init(color: hex(own, 0), location: 1)]),
-        center: pt(0, W * 0.06), startRadius: 0, endRadius: face))
-    let open = gazeOpen(age), wet = gazeWet(age)
-    for side in [-1.0, 1.0] as [CGFloat] {                                   // al yanaklar
-        let c = pt(side * W * 0.37, W * 0.25)
-        g.fill(ellipse(c.x, c.y, W * 0.12, W * 0.085), with: .radialGradient(
-            Gradient(colors: [hex(0xFF7F9E, 0.5), hex(0xFF7F9E, 0)]), center: c, startRadius: 0, endRadius: W * 0.115))
+    g.opacity *= Double(glassFade(z.age))
+    // cama konup kalan damlacıklar: dağınık ızgarada, her biri kendi anında belirir
+    let cell = max(64, (size.width * size.height / 300).squareRoot()), cols = Int(size.width / cell) + 1, rows = Int(size.height / cell) + 1
+    for i in 0..<(cols * rows) where seeded(i + 907) > 0.3 {
+        let e = CGFloat(z.age) - 3 * seeded(i + 1009)
+        guard e > 0 else { continue }
+        let c = pt((CGFloat(i % cols) + seeded(i + 1103)) * cell, (CGFloat(i / cols) + seeded(i + 1201)) * cell), s = seeded(i + 1301)
+        drawGlassDrop(g, c, (0.9 + 3.6 * s * s * s) * smooth01(e / 0.25))
     }
-    // önce karşıya, sonra yukarı kaçıp yine sana bakar
-    let shy = smooth01(CGFloat((age - 2.6) / 0.35)) * (1 - smooth01(CGFloat((age - 3.4) / 0.4)))
-    let look = CGPoint(x: -0.7 * shy + 0.1 * CGFloat(sin(age * 1.7)), y: 0.15 - 0.75 * shy)
-    for side in [-1.0, 1.0] as [CGFloat] {
-        let c = pt(side * ex, 0)
-        drawGlossyEye(g, c, rx, ry, side: side, look: look, t: age + Double(side) * 0.2, wet: wet, open: open, lid: shade)
-        drawSadBrow(g, eye: c, rx, ry, side: side, lift: 0.02 + 0.1 * open + 0.03 * wet * CGFloat(sin(age * 6)), color: mixHex(hand.outline, Tear.ink, 0.5))
-    }
-    // küçük burun ve titreyen, büzülmüş ağız
-    let sniff = CGFloat(max(0, sin((age - 0.6) * 9))) * (age > 0.6 && age < 0.95 ? 1 : 0)
-    let n = pt(0, W * 0.185 - sniff * W * 0.012)
-    let nose = svgPath("M-34 -16 Q-30 -28 0 -28 Q30 -28 34 -16 Q36 4 0 24 Q-36 4 -34 -16 Z").applying(CGAffineTransform(a: W / 1000, b: 0, c: 0, d: W / 1000, tx: n.x, ty: n.y))
-    g.fill(nose, with: grad(nose, [(0, mixHex(Tear.ink, 0xFF8FA8, 0.35)), (1, Tear.ink)]))
-    g.fill(ellipse(n.x - W * 0.012, n.y - W * 0.016, W * 0.011, W * 0.006, rot: -10), with: .color(.white.opacity(0.75)))
-    let q = CGFloat(sin(age * 23)) * W * 0.004 * wet, my = W * 0.285, mw = W * (0.045 + 0.02 * wet)
-    var mouth = Path()
-    mouth.move(to: pt(-mw, my + W * 0.018 + q))
-    mouth.addCurve(to: pt(mw, my + W * 0.018 - q), control1: pt(-mw * 0.55, my - W * 0.026 - q), control2: pt(mw * 0.55, my - W * 0.026 + q))
-    g.stroke(mouth, with: .color(hex(Tear.ink)), style: StrokeStyle(lineWidth: W * 0.013, lineCap: .round))
-    g.stroke(line(-W * 0.018, my + W * 0.042, W * 0.018, my + W * 0.042), with: .color(hex(Tear.ink, 0.35)),
-             style: StrokeStyle(lineWidth: W * 0.008, lineCap: .round))        // titreyen alt dudağın gölgesi
-    // damlalar: alt kapakta büyür, yanaktan süzülür, sonra ekranın altına düşer
-    for tear in kGazeTears where age > tear.at {
-        let e = CGFloat(age - tear.at), r = W * 0.028 * smooth01(e / 0.35)
-        let roll = max(0, e - 0.35), y = ry * 0.98 + W * (0.16 * min(roll, 0.6) + 1.9 * pow(max(0, roll - 0.35), 2))
-        let x = tear.eye * (ex + rx * 0.2)
-        if roll > 0, roll < 1 {                                              // yanakta bıraktığı ıslak iz
-            g.stroke(line(x, ry * 1.02, x, min(y, W * 0.34)), with: .color(hex(Tear.body, 0.5 * Double(1 - roll))), style: StrokeStyle(lineWidth: r * 0.7, lineCap: .round))
+    let n = glassDropCount(size)
+    for i in 0..<n {
+        guard let d = glassDrop(i, of: n, age: z.age, size: size) else { continue }
+        let len = min(d.fall, kGlassTrail), long = 1 + 0.35 * smooth01(d.fall / 60), tip = d.y - d.r * 1.08 * long   // iz damlanın ucunda biter
+        if len > 4 {                                                         // ıslak iz: yukarı doğru incelip silinir
+            var l: [CGPoint] = [], r: [CGPoint] = []
+            for k in 0...16 {
+                let u = CGFloat(k) / 16, y = tip - len * (1 - u), x = d.path(y), w = d.r * (0.14 + 0.28 * u)
+                l.append(pt(x - w, y)); r.append(pt(x + w, y))
+            }
+            var trail = Path()
+            trail.addLines(l + r.reversed()); trail.closeSubpath()
+            g.fill(trail, with: .linearGradient(Gradient(colors: [hex(0x9CC6F0, 0), hex(0x9CC6F0, 0.2)]), startPoint: pt(0, tip - len), endPoint: pt(0, tip)))
+            var k = 1
+            while true {                                                     // izde kalan damlacıklar: damla uzaklaştıkça kurur
+                let y = d.top + (CGFloat(k) + 0.7 * seeded(i * 31 + k)) * 26, away = d.y - y
+                guard away > d.r * 1.6 else { break }
+                let dry = 1 - away / kGlassTrail
+                if dry > 0 { drawGlassDrop(g, pt(d.path(y) + d.r * (seeded(i * 37 + k) - 0.5), y), d.r * (0.2 + 0.16 * seeded(i * 41 + k)) * smooth01(dry * 2)) }
+                k += 1
+            }
         }
-        drawTear(g, pt(x, y), r)
+        drawGlassDrop(g, pt(d.path(d.y), d.y), d.r, long: long)
     }
 }

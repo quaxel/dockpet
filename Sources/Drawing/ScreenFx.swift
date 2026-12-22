@@ -54,7 +54,7 @@ func drawScreenFx(_ g: inout GraphicsContext, size: CGSize, t: Double, s: PetSta
     }
     for b in s.balloons { drawBalloon(g, at: pt(b.p.x - o.x, size.height - (b.p.y - o.y)), r: b.r, color: b.color, sway: sin(b.age * 1.4 + b.phase)) }
     if let h = s.balloonHUD { drawBalloonHUD(g, at: pt(h.at.x - o.x, size.height - (h.at.y - o.y)), h) }
-    if let z = s.gaze { drawGaze(g, z, size: size, o: o) }                                // yavru bakış: karakterlerin arkasında
+    if let z = s.glass { drawRainGlass(g, z, size: size) }                                // yavru bakış: karakterlerin arkasında, yüzleri örtmez
     if let f = s.flood { drawFlood(g, f, size: size, o: o, front: false) }
     if let gd = s.guest { drawGuest(&g, size: size, t: t, gd: gd, o: o, flood: s.flood) }
     for gd in s.raiders { drawGuest(&g, size: size, t: t, gd: gd, o: o) }

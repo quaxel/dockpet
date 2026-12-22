@@ -1,7 +1,7 @@
 import XCTest
 @testable import DockPet
 
-/// Üzgün hareketler: ağlamanın ve yavru bakışın zaman çizelgesi, suyun yüksekliği, gözden çıkan yaşın yolu, ekrandaki yüz, izleyene gidişi
+/// Üzgün hareketler: ağlamanın ve yavru bakışın zaman çizelgesi, suyun yüksekliği, gözden çıkan yaşın yolu, camdaki yağmur, izleyene gidişi
 final class SadTests: XCTestCase {
     override func tearDown() { gSize = 1 }
 
@@ -114,41 +114,56 @@ final class SadTests: XCTestCase {
         }
     }
 
-    /// Ekrandaki yüz misafirin gözlerinden çıkar, ekrana sığar, hareket bitmeden gider
-    func testTheFaceOnTheScreenComesFromTheGuestAndFits() throws {
-        let s = PetState()
-        s.charOverride = .fox
-        s.origin = pt(500, 60)
-        XCTAssertNil(puppyGaze(at: kGazeStart - 0.01, guest: s, screen: screen), "önce yüzündeki gözler büyür")
-        XCTAssertNil(puppyGaze(at: kGazeStart + kGazeLife, guest: s, screen: screen))
-        XCTAssertLessThan(kGazeStart + kGazeLife, kPuppyTime)
-        let z = try XCTUnwrap(puppyGaze(at: 2, guest: s, screen: screen))
-        XCTAssertEqual(z.age, 2 - kGazeStart, accuracy: 1e-9)
-        XCTAssertEqual(z.char, .fox, "yüzün rengi misafirden")
-        let e = CharKind.fox.def.fx.eyes
-        XCTAssertEqual(z.from.x, petWorld(s, (e[0].x + e[1].x) / 2, e[0].y).x, accuracy: 1e-6)
-        for r in [screen, CGRect(x: -1920, y: 200, width: 1920, height: 1080), CGRect(x: 0, y: 0, width: 1080, height: 1920), CGRect(x: 0, y: 0, width: 3440, height: 1440)] {
-            XCTAssertTrue(r.contains(try XCTUnwrap(puppyGaze(at: 2, guest: s, screen: r)).frame), "\(r.size): ekrana sığar")
-        }
-    }
-
-    /// Kapalı gözler açılır, sonra dolar, dolmadan damlamaz; damlalar yüz kaybolmadan düşer
-    func testTheEyesOpenThenFillThenDrip() {
-        XCTAssertEqual(gazeOpen(0.6), 0, "yüz yerine oturduğunda gözler kapalı")
-        XCTAssertEqual(gazeOpen(2), 1, accuracy: 0.001)
-        XCTAssertLessThan(gazeOpen(2.45), 0.05, "bir kez kırpar")
-        XCTAssertEqual(gazeOpen(3), 1, accuracy: 0.001)
-        XCTAssertEqual(gazeWet(1.4), 0, "açılmadan dolmaz")
-        for tear in kGazeTears {
-            XCTAssertGreaterThan(gazeWet(tear.at), 0.95)
-            XCTAssertLessThan(tear.at + 1, kGazeLife)
-        }
+    /// Yavru bakışta misafirin gözleri büyüyüp dolar, başını düzelterek bitirir
+    func testThePuppyEyesFillAndEndCalm() {
         let s = PetState()
         setPuppy(s, at: 3, face: 1)
         XCTAssertEqual(s.sad, 1, accuracy: 0.001)
+        XCTAssertNotEqual(s.tilt, 0, "başını yana eğer")
         setPuppy(s, at: kPuppyTime, face: 1)
         XCTAssertEqual(s.sad, 0, accuracy: 0.001)
-        XCTAssertEqual(s.tilt, 0, accuracy: 0.001, "başını düzelterek bitirir")
+        XCTAssertEqual(s.tilt, 0, accuracy: 0.001)
+    }
+
+    /// Yağmur gözler büyümeye başlayınca gelir, hareket bitmeden usulca silinir
+    func testTheRainOnTheGlassFadesInAndOutWithinTheMove() throws {
+        XCTAssertNil(rainGlass(at: 0))
+        XCTAssertNil(rainGlass(at: kGlassStart - 0.01), "önce gözler büyür")
+        XCTAssertNil(rainGlass(at: kGlassStart + kGlassLife))
+        XCTAssertLessThan(kGlassStart + kGlassLife, kPuppyTime)
+        XCTAssertEqual(try XCTUnwrap(rainGlass(at: 2)).age, 2 - kGlassStart, accuracy: 1e-9)
+        XCTAssertEqual(glassFade(0), 0)
+        XCTAssertEqual(glassFade(3), 1, accuracy: 0.001)
+        XCTAssertEqual(glassFade(kGlassLife), 0, accuracy: 0.001, "birden kaybolmaz")
+    }
+
+    /// Damla cama tutunur, sonra yalnız aşağı süzülür: geri çıkmaz, sıçramaz, izinin dışına kaymaz; hangi ekran olursa olsun her yanına düşer
+    func testTheDropsOnlySlideDownAndCoverTheScreen() throws {
+        for size in [CGSize(width: 1440, height: 900), CGSize(width: 1080, height: 1920), CGSize(width: 3440, height: 1440), CGSize(width: 800, height: 600)] {
+            let n = glassDropCount(size)
+            XCTAssertTrue((12...90).contains(n), "\(size)")
+            for i in 0..<n {
+                var last: GlassDrop?
+                for age in stride(from: 0, to: kGlassLife, by: 1.0 / 30) {
+                    guard let d = glassDrop(i, of: n, age: age, size: size) else { continue }
+                    if let p = last {
+                        XCTAssertGreaterThanOrEqual(d.fall, p.fall - 1e-9, "\(size) \(i): yukarı çıkmaz")
+                        XCTAssertLessThan(d.fall - p.fall, 20, "\(size) \(i): sıçramaz")
+                        XCTAssertEqual(d.path(300), p.path(300), "\(size) \(i): iz yerinde durur")
+                    } else {
+                        XCTAssertEqual(d.fall, 0, "\(size) \(i): önce cama tutunur")
+                    }
+                    XCTAssertTrue((-8...size.width + 8).contains(d.path(d.y)), "\(size) \(i): ekranın içinde")
+                    last = d
+                }
+                XCTAssertGreaterThan(try XCTUnwrap(last).fall, 20, "\(size) \(i): süzülür")
+            }
+            let mid = (0..<n).compactMap { glassDrop($0, of: n, age: 3.5, size: size) }.filter { $0.y > 0 && $0.y < size.height }
+            for part in 0..<4 {
+                let w = size.width / 4
+                XCTAssertTrue(mid.contains { $0.x >= CGFloat(part) * w && $0.x < CGFloat(part + 1) * w }, "\(size): \(part + 1). çeyrekte damla var")
+            }
+        }
     }
 
     // MARK: Kayıt, izleme
@@ -172,8 +187,8 @@ final class SadTests: XCTestCase {
         for a in VisitAction.allCases { XCTAssertTrue(VisitAction.groups.contains(a.group), "\(a.rawValue) panelde görünür") }
     }
 
-    /// İzleyen suyu ve ekrandaki yüzü görür; iki kare arasında ikisi de akar, kamera yüzü de alır
-    func testWatchersSeeTheWaterAndTheFace() throws {
+    /// İzleyen suyu ve camdaki yağmuru görür; iki kare arasında ikisi de akar
+    func testWatchersSeeTheWaterAndTheRain() throws {
         func frame(_ t: Double, _ at: Double) -> WatchFrame {
             let host = PetState(), g = PetState()
             host.origin = pt(700, 60); g.origin = pt(560, 60)
@@ -181,21 +196,22 @@ final class SadTests: XCTestCase {
             setCry(g, at: at, dir: -1)
             host.sad = 0.6
             host.flood = flood(at)
-            host.gaze = puppyGaze(at: at, guest: g, screen: screen)
+            host.glass = rainGlass(at: at)
             host.guest = GuestDraw(s: g, name: "Ayşe", text: "", showText: false)
             return WatchFrame(t: t, size: 1, screen: screen, floor: 80, char: .fox, away: false, pet: host, lasers: [])
         }
         let a = frame(1, 3), b = frame(1.1, 3.1)
         let back = try XCTUnwrap(unpackWatchFrame(Data(try XCTUnwrap(packWatchFrame(a)).dropFirst(4))))
         XCTAssertEqual(back.pet.flood, a.pet.flood)
-        XCTAssertEqual(back.pet.gaze, a.pet.gaze)
+        XCTAssertNotNil(a.pet.glass)
+        XCTAssertEqual(back.pet.glass, a.pet.glass)
         XCTAssertEqual(back.pet.sad, 0.6, accuracy: 1e-6)
         XCTAssertEqual(try XCTUnwrap(back.pet.guest).s.cry, try XCTUnwrap(a.pet.guest).s.cry, accuracy: 1e-6)
         let mid = PetState.watchMix(a.pet, b.pet, 0.5, 0.05)
         XCTAssertEqual(try XCTUnwrap(mid.flood).age, 3.05, accuracy: 1e-6, "su karelerin arasında da akar")
-        XCTAssertEqual(try XCTUnwrap(mid.gaze).age, 3.05 - kGazeStart, accuracy: 1e-6)
-        XCTAssertTrue(watchFocus(a).contains(try XCTUnwrap(a.pet.gaze).frame), "kamera ekrandaki yüzü de alır")
+        XCTAssertEqual(try XCTUnwrap(mid.glass).age, 3.05 - kGlassStart, accuracy: 1e-6, "yağmur da")
         let dry = PetState()
         XCTAssertNil(PetState.watchMix(a.pet, dry, 0.5, 0.05).flood, "su bitince kaybolur")
+        XCTAssertNil(PetState.watchMix(a.pet, dry, 0.5, 0.05).glass)
     }
 }
