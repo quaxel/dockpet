@@ -3,7 +3,7 @@ import SwiftUI
 /// Bütün karakterler, Ayarlar'daki sırayla. Yeni karakter: buraya bir `case`, `def`'e bir satır (ikisini scripts/new-character.sh yazar).
 /// Ham değer ayarlarda ve ziyaret mesajlarında saklanır: değiştirme.
 enum CharKind: String, CaseIterable {
-    case zombie, blob, aira, komiser, pati, fox, haydo, eduardo, bidik, chibi, coco, foster, panter, zamazingo, perry, patrick, jack, johnny
+    case zombie, blob, aira, komiser, pati, fox, haydo, eduardo, bidik, chibi, coco, foster, panter, zamazingo, perry, patrick, jack, johnny, salca, alev, puf
 
     var def: CharacterDef {
         switch self {
@@ -25,6 +25,9 @@ enum CharKind: String, CaseIterable {
         case .patrick: return .patrick
         case .jack: return .jack
         case .johnny: return .johnny
+        case .salca: return .salca
+        case .alev: return .alev
+        case .puf: return .puf
         }
     }
 }

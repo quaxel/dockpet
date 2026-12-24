@@ -6,22 +6,22 @@ import XCTest
 final class CompatibilityTests: XCTestCase {
     /// Ayarlardaki sıra ve ağda/ayarlarda saklanan ham değer
     func testCharacterRawValuesAndOrder() {
-        XCTAssertEqual(CharKind.allCases.map(\.rawValue), ["zombie", "blob", "aira", "komiser", "pati", "fox", "haydo", "eduardo", "bidik", "chibi", "coco", "foster", "panter", "zamazingo", "perry", "patrick", "jack", "johnny"])
+        XCTAssertEqual(CharKind.allCases.map(\.rawValue), ["zombie", "blob", "aira", "komiser", "pati", "fox", "haydo", "eduardo", "bidik", "chibi", "coco", "foster", "panter", "zamazingo", "perry", "patrick", "jack", "johnny", "salca", "alev", "puf"])
         XCTAssertEqual(CharKind(rawValue: "yok") ?? .fallback, .zombie)
     }
 
     /// Kısayol ayarları tuhaflığın ham değeriyle saklanır
     func testQuirkRawValues() {
-        XCTAssertEqual(Set(kQuirks.keys.map(\.rawValue)), ["adjustSpecs", "bubbleGum", "bubbleSneeze", "butterfly", "caneSwing", "catStretch", "cocoCoconutBonk", "cocoFlamingo", "cocoRuffle", "earDrop", "eggGun", "flapPanic", "flyCatch", "flyKick", "fosterKick", "groom", "groundPeck", "hatFix", "hatTip", "heartCatch", "hornPolish", "howl", "jackLeap", "jackMeditate", "jackSlash", "johnnyComb", "johnnyFlex", "johnnyKarate", "layEgg", "lensPeek", "panterHatPolish", "panterSmugSwish", "panterTongueLick", "patrickDrum", "patrickIceCream", "patrickThink", "perryAgent", "perryChatter", "perryWatch", "photoSnap", "pounce", "purr", "pushUps", "quickDraw", "ribbonTidy", "salute", "scan", "shyBow", "sirenTest", "sneeze", "snuffle", "split", "starPolish", "susLook", "tailChase", "tailTuck", "twirl", "yeehaw"])
+        XCTAssertEqual(Set(kQuirks.keys.map(\.rawValue)), ["adjustSpecs", "alevFire", "alevRoar", "alevTail", "bubbleGum", "bubbleSneeze", "butterfly", "caneSwing", "catStretch", "cocoCoconutBonk", "cocoFlamingo", "cocoRuffle", "earDrop", "eggGun", "flapPanic", "flyCatch", "flyKick", "fosterKick", "groom", "groundPeck", "hatFix", "hatTip", "heartCatch", "hornPolish", "howl", "jackLeap", "jackMeditate", "jackSlash", "johnnyComb", "johnnyFlex", "johnnyKarate", "layEgg", "lensPeek", "panterHatPolish", "panterSmugSwish", "panterTongueLick", "patrickDrum", "patrickIceCream", "patrickThink", "perryAgent", "perryChatter", "perryWatch", "photoSnap", "pounce", "pufFade", "pufFlicker", "pufFloat", "pufThrough", "purr", "pushUps", "quickDraw", "ribbonTidy", "salcaCoffee", "salcaCool", "salcaHeist", "salute", "scan", "shyBow", "sirenTest", "sneeze", "snuffle", "split", "starPolish", "susLook", "tailChase", "tailTuck", "twirl", "yeehaw"])
     }
 
     /// Ziyaret mesajında `act`/`move` olarak gider ("machineGun", "cry" ve "puppyEyes" sonradan eklendi; eski sürüm bilmediği hareketi yedeğiyle oynar)
     func testVisitActionRawValues() {
-        XCTAssertEqual(Set(VisitAction.allCases.map(\.rawValue)), ["bakaBaka", "bearHug", "bite", "bomb", "boo", "caneSwing", "coconutThrow", "cry", "dance", "eggBarrage", "eggToss", "fanCool", "finger", "fist", "flies", "flyKick", "foam", "fosterKick", "freeze", "giantHeart", "gift", "heart", "highFive", "hornBump", "hug", "jackBow", "jackSwordSlash", "jelly", "johnnyCombHost", "johnnyFlirt", "laserText", "lasso", "machineGun", "magnifyInspect", "nah", "panterHat", "patrickBellyBump", "patrickIceCreamHead", "peck", "perryChop", "perryHatThrow", "photoSnap", "pie", "pinkify", "poke", "puppyEyes", "rub", "slap", "snowDive", "sprinkle", "tailTickle", "tantrum", "ticket", "tongueLick", "wave", "yarnRoll"])
+        XCTAssertEqual(Set(VisitAction.allCases.map(\.rawValue)), ["alevDragonize", "alevHeartFire", "bakaBaka", "bearHug", "bite", "bomb", "boo", "caneSwing", "coconutThrow", "cry", "dance", "eggBarrage", "eggToss", "fanCool", "finger", "fist", "flies", "flyKick", "foam", "fosterKick", "freeze", "giantHeart", "gift", "heart", "highFive", "hornBump", "hug", "jackBow", "jackSwordSlash", "jelly", "johnnyCombHost", "johnnyFlirt", "laserText", "lasso", "machineGun", "magnifyInspect", "nah", "panterHat", "patrickBellyBump", "patrickIceCreamHead", "peck", "perryChop", "perryHatThrow", "photoSnap", "pie", "pinkify", "poke", "pufLamp", "pufPass", "puppyEyes", "rub", "salcaRobbery", "salcaTreat", "slap", "snowDive", "sprinkle", "tailTickle", "tantrum", "ticket", "tongueLick", "wave", "yarnRoll"])
     }
 
     func testHostMarkRawValues() {
-        XCTAssertEqual(Set(kHostMarkPainters.keys.map(\.rawValue)), ["bite", "coconut", "feathers", "fur", "hat", "heartCheeks", "iceCream", "impactStars", "jelly", "pompadour", "rope", "snow", "soot", "sprinkles", "ticket", "tongue", "tuft", "yarn", "yolk"])
+        XCTAssertEqual(Set(kHostMarkPainters.keys.map(\.rawValue)), ["bite", "coconut", "dragonHood", "feathers", "fur", "hat", "heartCheeks", "heartShades", "iceCream", "icedCoffee", "impactStars", "jelly", "lampStars", "pompadour", "rope", "snow", "soot", "sprinkles", "ticket", "tongue", "tuft", "yarn", "yolk"])
     }
 
     /// UserDefaults anahtarları: değişirse kullanıcıların ayarları kaybolur
